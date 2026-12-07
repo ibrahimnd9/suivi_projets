@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { canEditProject } from "@/lib/auth/permissions";
 import { getVisibleProject } from "@/lib/projects";
-import { isDiligenceLate } from "@/lib/monitoring";
-import { Badge, EmptyState, RefBadge, formatDate } from "@/components/ui";
+import { isLate } from "@/lib/diligences";
+import { Badge, EmptyState, ProgressBar, RefBadge, formatDate } from "@/components/ui";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { deleteDiligence, saveDiligence } from "@/app/(app)/projets/monitoring-actions";
@@ -23,6 +24,7 @@ function DiligenceFields({
     origin: string | null;
     description: string | null;
     ownerId: string | null;
+    validatorId: string | null;
     issuedAt: Date | null;
     dueDate: Date | null;
     statusId: string;
@@ -47,13 +49,25 @@ function DiligenceFields({
         <input name="origin" defaultValue={values?.origin ?? ""} placeholder="COPIL du 12/09, audit…" className="input" />
       </div>
       <div>
-        <label className="label">Responsable</label>
+        <label className="label">Responsable principal</label>
         <select name="ownerId" defaultValue={values?.ownerId ?? ""} className="input">
           <option value="">—</option>
           {people.map((p) => (
             <option key={p.id} value={p.id}>{p.label}</option>
           ))}
         </select>
+      </div>
+      <div>
+        <label className="label">Validateur</label>
+        <select name="validatorId" defaultValue={values?.validatorId ?? ""} className="input">
+          <option value="">— Aucun validateur distinct</option>
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>{p.label}</option>
+          ))}
+        </select>
+        <p className="mt-1 text-xs text-zinc-500">
+          Obligatoire lorsque le responsable est un utilisateur sans qualité pour finaliser seul.
+        </p>
       </div>
       <div>
         <label className="label">Date d’émission</label>
@@ -119,7 +133,7 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
   const [diligences, statuses, priorities, meetings] = await Promise.all([
     db.diligence.findMany({
       where: { projectId: id },
-      include: { owner: true, status: true, priority: true, meeting: true },
+      include: { owner: true, validator: true, status: true, priority: true, meeting: true, contributions: true },
       orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
     }),
     db.refItem.findMany({ where: { kind: "DILIGENCE_STATUS", active: true }, orderBy: { sortOrder: "asc" } }),
@@ -134,7 +148,7 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
   const priorityOptions = priorities.map((p) => ({ id: p.id, label: p.label }));
 
   const isDone = (d: (typeof diligences)[number]) => (d.status.meta as { done?: boolean } | null)?.done === true;
-  const late = diligences.filter((d) => isDiligenceLate(d, now));
+  const late = diligences.filter((d) => isLate(d, now));
 
   return (
     <div className="space-y-6">
@@ -172,7 +186,8 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
               <tr>
                 <th>Action</th>
                 <th>Origine</th>
-                <th>Responsable</th>
+                <th>Responsable principal</th>
+                <th>Avancement</th>
                 <th>Échéance</th>
                 <th>Statut</th>
                 <th>Priorité</th>
@@ -181,11 +196,16 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
             </thead>
             <tbody>
               {diligences.map((diligence) => {
-                const overdue = isDiligenceLate(diligence, now);
+                const overdue = isLate(diligence, now);
                 return (
                   <tr key={diligence.id} className={overdue ? "bg-red-50/40" : undefined}>
                     <td>
-                      <span className="font-medium">{diligence.title}</span>
+                      <Link
+                        href={`/projets/${project.id}/diligences/${diligence.id}`}
+                        className="font-medium text-brand-700 hover:underline"
+                      >
+                        {diligence.title}
+                      </Link>
                       {diligence.description && <p className="text-xs text-zinc-500">{diligence.description}</p>}
                       {diligence.proofUrl && (
                         <a href={diligence.proofUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-brand-600 hover:underline">
@@ -194,7 +214,13 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
                       )}
                     </td>
                     <td>{diligence.origin ?? "—"}</td>
-                    <td className="whitespace-nowrap">{diligence.owner ? displayName(diligence.owner) : "—"}</td>
+                    <td className="whitespace-nowrap">
+                      {diligence.owner ? displayName(diligence.owner) : "—"}
+                      {diligence.contributions.length > 1 && (
+                        <p className="text-xs text-zinc-500">+ {diligence.contributions.length - 1} contributeur(s)</p>
+                      )}
+                    </td>
+                    <td className="w-32"><ProgressBar value={Number(diligence.progress)} /></td>
                     <td className={`whitespace-nowrap ${overdue ? "font-semibold text-red-600" : ""}`}>
                       {formatDate(diligence.dueDate)}
                       {overdue && <Badge tone="red">En retard</Badge>}
@@ -236,8 +262,9 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
       </section>
 
       <p className="text-xs text-zinc-500">
-        Le statut « en retard » est calculé : échéance dépassée et action ni réalisée ni annulée. Les statuts
-        eux-mêmes se paramètrent dans Administration → Référentiels.
+        Ouvrir une diligence donne accès aux contributions, au dépôt de justificatifs et au circuit de validation.
+        L’avancement est consolidé à partir des contributions pondérées. Le retard est calculé hors diligences
+        suspendues, validées, clôturées ou annulées.
       </p>
     </div>
   );

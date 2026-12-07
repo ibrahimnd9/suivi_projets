@@ -8,6 +8,7 @@ import { canEditProject } from "@/lib/auth/permissions";
 import { audit, auditChanges } from "@/lib/audit";
 import { KpiDirection, KpiFrequency, RiskKind, RiskStatus } from "@/generated/prisma/enums";
 import { RISK_STATUS_LABELS } from "@/lib/monitoring";
+import { ensureOwnerContribution, refreshDiligenceProgress } from "@/lib/diligences";
 import type { FormState } from "@/components/ui";
 
 const optionalId = z
@@ -200,6 +201,7 @@ const diligenceSchema = z.object({
   origin: optionalText,
   description: optionalText,
   ownerId: optionalId,
+  validatorId: optionalId,
   issuedAt: optionalDate,
   dueDate: optionalDate,
   closedAt: optionalDate,
@@ -214,7 +216,8 @@ const DILIGENCE_LABELS = {
   title: "Action",
   origin: "Origine",
   description: "Description",
-  owner: "Responsable",
+  owner: "Responsable principal",
+  validator: "Validateur",
   issuedAt: "Date d’émission",
   dueDate: "Date d’échéance",
   closedAt: "Date de clôture",
@@ -225,13 +228,14 @@ const DILIGENCE_LABELS = {
   meeting: "Réunion d’origine",
 };
 
-const diligenceInclude = { owner: true, status: true, priority: true, meeting: true } as const;
+const diligenceInclude = { owner: true, validator: true, status: true, priority: true, meeting: true } as const;
 
 const diligenceView = (d: {
   title: string;
   origin: string | null;
   description: string | null;
   owner: { firstName: string; lastName: string } | null;
+  validator: { firstName: string; lastName: string } | null;
   issuedAt: Date | null;
   dueDate: Date | null;
   closedAt: Date | null;
@@ -245,6 +249,7 @@ const diligenceView = (d: {
   origin: d.origin,
   description: d.description,
   owner: d.owner ? displayName(d.owner) : null,
+  validator: d.validator ? displayName(d.validator) : null,
   issuedAt: asDate(d.issuedAt),
   dueDate: asDate(d.dueDate),
   closedAt: asDate(d.closedAt),
@@ -282,9 +287,14 @@ export async function saveDiligence(
       diligenceView(after),
       DILIGENCE_LABELS,
     );
+    await ensureOwnerContribution(diligenceId, after.ownerId);
+    await refreshDiligenceProgress(diligenceId);
   } else {
     const created = await db.diligence.create({ data: { ...data, projectId } });
     await audit({ actor: context.user, action: "CREATE", entity: "Diligence", entityId: created.id, entityLabel: created.title });
+    // Le responsable principal porte 100 % tant qu'aucune contribution n'est répartie.
+    await ensureOwnerContribution(created.id, created.ownerId);
+    await refreshDiligenceProgress(created.id);
   }
   revalidatePath(`/projets/${projectId}/diligences`);
   return { success: diligenceId ? "Diligence mise à jour." : "Diligence ajoutée." };

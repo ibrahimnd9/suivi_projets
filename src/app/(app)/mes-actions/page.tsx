@@ -3,7 +3,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
 import { isLate, milestoneState } from "@/lib/planning";
-import { isDiligenceLate } from "@/lib/monitoring";
+import { isLate as isDiligenceOverdue } from "@/lib/diligences";
 import { maybeRunAlertScan, NOTIFICATION_TONES } from "@/lib/alerts";
 import { getOrCreateTimesheet, isEditable, totalHours } from "@/lib/timesheets";
 import { formatHours, formatWeekRange, weekKey, weekStartOf } from "@/lib/timesheet-utils";
@@ -26,8 +26,13 @@ export default async function MyActionsPage() {
       orderBy: [{ endDate: "asc" }],
     }),
     db.diligence.findMany({
-      where: { ownerId: user.id },
-      include: { project: { select: { id: true, code: true } }, status: true, priority: true },
+      where: { OR: [{ ownerId: user.id }, { contributions: { some: { userId: user.id } } }, { validatorId: user.id }] },
+      include: {
+        project: { select: { id: true, code: true } },
+        status: true,
+        priority: true,
+        contributions: { where: { userId: user.id } },
+      },
       orderBy: [{ dueDate: "asc" }],
     }),
     db.milestone.findMany({
@@ -63,7 +68,7 @@ export default async function MyActionsPage() {
       <section className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {[
           ["Mes tâches ouvertes", openTasks.length, openTasks.filter((t) => isLate(t, now)).length, "en retard"],
-          ["Mes diligences", openDiligences.length, openDiligences.filter((d) => isDiligenceLate(d, now)).length, "en retard"],
+          ["Mes diligences", openDiligences.length, openDiligences.filter((d) => isDiligenceOverdue(d, now)).length, "en retard"],
           ["Mes projets", projects.length, 0, ""],
           ["Alertes non lues", notifications.length, notifications.filter((n) => n.level === "CRITIQUE").length, "critique(s)"],
           ["Fiches à valider", pendingReviews, 0, ""],
@@ -130,13 +135,23 @@ export default async function MyActionsPage() {
               </thead>
               <tbody>
                 {openDiligences.slice(0, 10).map((diligence) => {
-                  const late = isDiligenceLate(diligence, now);
+                  const late = isDiligenceOverdue(diligence, now);
                   return (
                     <tr key={diligence.id} className={late ? "bg-red-50/40" : undefined}>
                       <td>
-                        <Link href={`/projets/${diligence.project.id}/diligences`} className="font-medium text-brand-700 hover:underline">
+                        <Link
+                          href={`/projets/${diligence.project.id}/diligences/${diligence.id}`}
+                          className="font-medium text-brand-700 hover:underline"
+                        >
                           {diligence.title}
                         </Link>
+                        <p className="text-xs text-zinc-500">
+                          {diligence.ownerId === user.id
+                            ? "Responsable principal"
+                            : diligence.validatorId === user.id
+                              ? "Validateur"
+                              : `Contribution : ${Number(diligence.contributions[0]?.progress ?? 0)} %`}
+                        </p>
                         <p className="font-mono text-xs text-zinc-400">{diligence.project.code}</p>
                       </td>
                       <td className={`whitespace-nowrap ${late ? "font-semibold text-red-600" : ""}`}>

@@ -65,6 +65,10 @@ model User {
   decisionsTaken   Decision[]
   kpiValues        KpiValue[]
   diligencesOwned  Diligence[]
+  diligencesToValidate Diligence[] @relation("DiligenceValidator")
+  diligenceContributions DiligenceContribution[]
+  deadlineRequests DiligenceDeadlineRequest[] @relation("DeadlineRequester")
+  deadlineDecisions DiligenceDeadlineRequest[] @relation("DeadlineDecider")
   risksOwned       Risk[]
   notifications    Notification[]
   timesheets       Timesheet[]
@@ -446,6 +450,7 @@ model WorkItem {
   timeEntries  TimeEntry[]
   budgetLines  BudgetLine[]
   deliverables Deliverable[]
+  documents    Document[]
   dependencies WorkItemDependency[] @relation("DependentItem")
   dependents   WorkItemDependency[] @relation("PrecedingItem")
   milestones   Milestone[]
@@ -659,11 +664,85 @@ model Diligence {
   /// Réunion à l'origine de l'action
   meetingId   String?
   meeting     Meeting?  @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+
+  /// Validateur désigné : obligatoire quand le responsable n'a pas qualité pour finaliser seul
+  validatorId String?
+  validator   User?     @relation("DiligenceValidator", fields: [validatorId], references: [id], onDelete: SetNull)
+  /// Avancement consolidé (0-100), calculé à partir des contributions pondérées
+  progress    Decimal   @default(0) @db.Decimal(5, 2)
+  submittedAt DateTime?
+  validatedAt DateTime?
+  /// Observations du validateur lors du dernier retour « À corriger »
+  reviewComment String?
+  /// Retard déclaré par le responsable : motif et date prévisionnelle (ne vaut pas accord)
+  delayReason  String?
+  expectedDate DateTime? @db.Date
+  /// Suspension formelle : met en pause le temps d'exécution
+  suspendedAt      DateTime?
+  suspensionReason String?
+
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  contributions    DiligenceContribution[]
+  deadlineRequests DiligenceDeadlineRequest[]
+  documents        Document[]
+
   @@index([projectId, dueDate])
   @@index([ownerId])
+  @@index([validatorId])
+}
+
+/// Contribution d'un intervenant à une diligence, pondérée en pourcentage.
+model DiligenceContribution {
+  id          String    @id @default(cuid())
+  diligenceId String
+  diligence   Diligence @relation(fields: [diligenceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Part de la diligence confiée à l'intervenant ; la somme doit faire 100
+  weight      Decimal   @default(0) @db.Decimal(5, 2)
+  progress    Decimal   @default(0) @db.Decimal(5, 2)
+  /// Part de travail attendue
+  description String?
+  /// Dernier point d'avancement saisi par l'intervenant
+  comment     String?
+  /// Échéance propre à la contribution, suivie séparément
+  dueDate     DateTime? @db.Date
+  doneAt      DateTime?
+  /// Contribution dont l'achèvement conditionne la soumission
+  required    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([diligenceId, userId])
+  @@index([userId])
+}
+
+enum DeadlineRequestStatus {
+  EN_ATTENTE
+  APPROUVEE
+  REJETEE
+}
+
+/// Demande de report d'échéance : le responsable demande, le chef de projet décide.
+model DiligenceDeadlineRequest {
+  id              String                @id @default(cuid())
+  diligenceId     String
+  diligence       Diligence             @relation(fields: [diligenceId], references: [id], onDelete: Cascade)
+  requestedById   String?
+  requestedBy     User?                 @relation("DeadlineRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  /// Échéance demandée
+  requestedDate   DateTime              @db.Date
+  reason          String
+  status          DeadlineRequestStatus @default(EN_ATTENTE)
+  decidedById     String?
+  decidedBy       User?                 @relation("DeadlineDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt       DateTime?
+  decisionComment String?
+  createdAt       DateTime              @default(now())
+
+  @@index([diligenceId, status])
 }
 
 // ─── Risques et problèmes ───────────────────────────────────────────────────
@@ -819,10 +898,19 @@ model Document {
   uploadedBy   User?     @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
   createdAt    DateTime  @default(now())
 
+  /// Rattachement facultatif à une phase, une activité ou une tâche
+  workItemId   String?
+  workItem     WorkItem? @relation(fields: [workItemId], references: [id], onDelete: SetNull)
+  /// Rattachement facultatif à une diligence (pièce justificative)
+  diligenceId  String?
+  diligence    Diligence? @relation(fields: [diligenceId], references: [id], onDelete: SetNull)
+
   deliverable Deliverable?
   meeting     Meeting?    @relation("MeetingMinutes")
 
   @@index([projectId, createdAt])
+  @@index([workItemId])
+  @@index([diligenceId])
 }
 
 // ─── Réunions et décisions ──────────────────────────────────────────────────

@@ -26,11 +26,18 @@ const REFERENTIELS: Record<RefKind, Item[]> = {
     ["REVUE", "Revue de projet"],
     ["AUTRE", "Autre"],
   ],
+  // Circuit de référence du cahier v2.1 : À faire → En cours → Achevée en attente de
+  // validation → Validée ou À corriger. Bloquée, Suspendue, Clôturée et Annulée suivent
+  // des circuits distincts.
   DILIGENCE_STATUS: [
-    ["NON_DEMARREE", "Non démarrée", "#9ca3af"],
+    ["A_FAIRE", "À faire", "#9ca3af"],
     ["EN_COURS", "En cours", "#624da0"],
-    ["EN_ATTENTE", "En attente", "#f59e0b"],
-    ["REALISEE", "Réalisée", "#10b981", { done: true }],
+    ["ACHEVEE_VALIDATION", "Achevée — en attente de validation", "#3b82f6"],
+    ["A_CORRIGER", "À corriger", "#f97316"],
+    ["VALIDEE", "Validée", "#10b981", { done: true }],
+    ["BLOQUEE", "Bloquée", "#ef4444"],
+    ["SUSPENDUE", "Suspendue", "#f59e0b"],
+    ["CLOTUREE", "Clôturée", "#047857", { done: true }],
     ["ANNULEE", "Annulée", "#a1a1aa", { done: true, canceled: true }],
   ],
   BUDGET_NATURE: [
@@ -122,7 +129,7 @@ const REFERENTIELS: Record<RefKind, Item[]> = {
 
 const DEFAULTS: Partial<Record<RefKind, string>> = {
   TASK_STATUS: "A_FAIRE",
-  DILIGENCE_STATUS: "NON_DEMARREE",
+  DILIGENCE_STATUS: "A_FAIRE",
   PROJECT_STATUS: "BROUILLON",
   PRIORITY: "MOYENNE",
   ACTIVITY_TYPE: "PRODUCTION",
@@ -146,6 +153,32 @@ async function main() {
         },
       });
     }
+  }
+
+  // Reprise des statuts de diligence antérieurs au cahier v2.1 : les diligences
+  // existantes sont repointées, puis l'ancien statut est désactivé sans être supprimé.
+  const STATUS_MIGRATION: [string, string][] = [
+    ["NON_DEMARREE", "A_FAIRE"],
+    ["EN_ATTENTE", "BLOQUEE"],
+    ["REALISEE", "VALIDEE"],
+  ];
+  // Le rang des statuts de diligence traduit le circuit de validation : il est réaligné
+  // à chaque initialisation, contrairement aux libellés et couleurs laissés à l'administration.
+  for (const [index, [code]] of REFERENTIELS.DILIGENCE_STATUS.entries()) {
+    await db.refItem.updateMany({
+      where: { kind: "DILIGENCE_STATUS", code },
+      data: { sortOrder: (index + 1) * 10 },
+    });
+  }
+
+  for (const [from, to] of STATUS_MIGRATION) {
+    const previous = await db.refItem.findUnique({ where: { kind_code: { kind: "DILIGENCE_STATUS", code: from } } });
+    if (!previous) continue;
+    const target = await db.refItem.findUnique({ where: { kind_code: { kind: "DILIGENCE_STATUS", code: to } } });
+    if (!target) continue;
+    const moved = await db.diligence.updateMany({ where: { statusId: previous.id }, data: { statusId: target.id } });
+    await db.refItem.update({ where: { id: previous.id }, data: { active: false, isDefault: false } });
+    if (moved.count > 0) console.log(`Statut ${from} → ${to} : ${moved.count} diligence(s) reprises.`);
   }
 
   // Organisation minimale

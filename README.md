@@ -18,6 +18,7 @@ Stack : Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Prisma 7 · P
 | Phase 2 — 2.2 | PTBA : exercices annuels, activités (trimestres, budget par nature), portefeuille filtrable | ✅ |
 | Phase 2 — 2.3 à 2.6 | Liaison PTBA ↔ projets, KPI harmonisés, évaluations, tableau de bord DG/DGA | en cours |
 | 7. Modules complémentaires | Livrables, documents (GED), réunions et décisions, RACI, calendrier, import CSV | ✅ |
+| Mise à jour v2.1 | Stabilisation avant mise en service — lots 1 et 2 livrés, suivi dans [MISE-A-JOUR-V2.md](MISE-A-JOUR-V2.md) | en cours |
 
 ## Lancer en développement (Windows)
 
@@ -94,6 +95,13 @@ sont marqués `Secure` en production ; pour un test en HTTP pur, mettre `INSECUR
   contribution, sauf valeur saisie manuellement, qui exige une justification. Au moins un trimestre de réalisation
   est obligatoire, et un exercice clos verrouille ses activités.
 - **Jalons** : état calculé (à venir, échéance proche à 7 jours, dépassé, atteint, atteint en retard).
+- **Diligence** : circuit À faire → En cours → Achevée en attente de validation → Validée ou À corriger ;
+  Bloquée, Suspendue, Clôturée et Annulée suivent des circuits distincts, motif obligatoire pour les décisions.
+  L'avancement est la somme des avancements individuels pondérés par la part de chaque contributeur ; il ne se
+  saisit pas directement. La soumission exige des pondérations à 100 %, les contributions obligatoires terminées,
+  un avancement consolidé à 100 % et un validateur désigné lorsque le responsable est un utilisateur ordinaire.
+  Un report d'échéance est demandé par le responsable et accordé par le chef de projet ; déclarer un retard
+  (motif et date prévisionnelle) ne modifie pas l'échéance.
 
 ## Sécurité (étape 1)
 
@@ -132,6 +140,7 @@ src/lib/projects.ts     visibilité, code projet, rubriques applicables
 src/lib/planning.ts     arborescence, avancement calculé, retards, dépendances
 src/lib/timesheets.ts   fiches de temps, consolidation, charge et dérive
 src/lib/monitoring.ts   KPI, criticité des risques, retards de diligence, budget
+src/lib/diligences.ts   circuit de validation, contributions pondérées, droits par affectation
 src/lib/health.ts       score de santé pondéré d'un projet
 src/lib/alerts.ts       analyse automatique et génération des notifications
 src/lib/settings.ts     pondérations et seuils paramétrables
