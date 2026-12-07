@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { canEditProject } from "@/lib/auth/permissions";
 import { audit, auditChanges } from "@/lib/audit";
-import { deleteStoredFile, fileTypeError, safeFileName, storeFile } from "@/lib/storage";
+import { deleteStoredFile, fileTypeError, safeFileName, storageErrorMessage, storeFile } from "@/lib/storage";
 import { DecisionStatus, DeliverableStatus } from "@/generated/prisma/enums";
 import type { FormState } from "@/components/ui";
 
@@ -70,22 +70,38 @@ export async function uploadDocument(projectId: string, _: FormState, formData: 
     version = previous.version + 1;
   }
 
-  const storageKey = await storeFile(projectId, file);
-  const document = await db.document.create({
-    data: {
-      projectId,
-      title,
-      description,
-      categoryId,
-      fileName: safeFileName(file.name),
-      mimeType: file.type,
-      size: file.size,
-      storageKey,
-      version,
-      previousId: replacesId,
-      uploadedById: context.user.id,
-    },
-  });
+  // Le fichier est écrit d'abord, la fiche ensuite : si l'enregistrement en base
+  // échoue, le fichier est supprimé pour ne pas laisser de dépôt orphelin.
+  let storageKey: string;
+  try {
+    storageKey = await storeFile(projectId, file);
+  } catch (error) {
+    console.error("Échec du téléversement (écriture du fichier)", error);
+    return { error: storageErrorMessage(error) };
+  }
+
+  let document;
+  try {
+    document = await db.document.create({
+      data: {
+        projectId,
+        title,
+        description,
+        categoryId,
+        fileName: safeFileName(file.name),
+        mimeType: file.type,
+        size: file.size,
+        storageKey,
+        version,
+        previousId: replacesId,
+        uploadedById: context.user.id,
+      },
+    });
+  } catch (error) {
+    await deleteStoredFile(storageKey);
+    console.error("Échec du téléversement (enregistrement en base)", error);
+    return { error: "Le document n’a pas pu être enregistré. Aucune trace n’a été conservée, vous pouvez réessayer." };
+  }
 
   await audit({
     actor: context.user,

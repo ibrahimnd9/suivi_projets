@@ -4,9 +4,10 @@ import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { canEditProject } from "@/lib/auth/permissions";
 import { getVisibleProject } from "@/lib/projects";
-import { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, formatFileSize } from "@/lib/storage";
+import { ALLOWED_EXTENSION_LIST, ALLOWED_EXTENSIONS, MAX_FILE_SIZE, formatFileSize } from "@/lib/storage";
 import { Badge, EmptyState, RefBadge, formatDateTime } from "@/components/ui";
 import { ActionForm } from "@/components/action-form";
+import { FileField } from "@/components/file-field";
 import { SubmitButton } from "@/components/submit-button";
 import { deleteDocument, updateDocument, uploadDocument } from "@/app/(app)/projets/documents-actions";
 
@@ -73,7 +74,7 @@ export default async function ProjectDocumentsPage({ searchParams, params }: Pag
               </div>
               <div>
                 <label className="label">Fichier *</label>
-                <input name="file" type="file" required className="input py-1.5" />
+                <FileField required maxBytes={MAX_FILE_SIZE} extensions={ALLOWED_EXTENSION_LIST} />
               </div>
               <div>
                 <label className="label">Nouvelle version de</label>

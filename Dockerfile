@@ -14,7 +14,11 @@ RUN npm ci
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-ENV NEXT_TELEMETRY_DISABLED=1
+# La taille maximale des téléversements est figée dans le serveur produit par
+# `next build` (limite de corps des actions serveur) : elle doit être connue ici.
+ARG MAX_UPLOAD_MB=20
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    MAX_UPLOAD_MB=${MAX_UPLOAD_MB}
 RUN npx prisma generate && npx next build
 
 # Migrations et initialisation : image dédiée, sans l'environnement de build
@@ -33,6 +37,11 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 RUN addgroup -S nodejs -g 1001 && adduser -S nextjs -u 1001 -G nodejs
+# Dossier des pièces jointes créé dans l'image et attribué à l'utilisateur de
+# l'application : un volume monté ici hérite de ces droits. Sans cela, Docker
+# crée le point de montage au nom de root et tous les dépôts échouent (EACCES).
+RUN mkdir -p /data/uploads && chown -R nextjs:nodejs /data
+ENV UPLOAD_DIR=/data/uploads
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static

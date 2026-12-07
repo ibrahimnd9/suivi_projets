@@ -7,7 +7,8 @@ import {
   getAlertSettings,
   getHealthWeights,
 } from "@/lib/settings";
-import { PageHeader } from "@/components/ui";
+import { ALLOWED_EXTENSIONS, checkStorage } from "@/lib/storage";
+import { Badge, PageHeader } from "@/components/ui";
 import { ActionForm } from "@/components/action-form";
 import { saveAlertSettings, saveHealthWeights } from "./actions";
 
@@ -16,6 +17,7 @@ export const metadata: Metadata = { title: "Paramètres" };
 export default async function SettingsPage() {
   await requirePermission("admin.referentiels");
   const [weights, alerts] = await Promise.all([getHealthWeights(), getAlertSettings()]);
+  const storage = await checkStorage();
   const total = Object.values(weights).reduce((sum, value) => sum + value, 0);
 
   return (
@@ -85,6 +87,37 @@ export default async function SettingsPage() {
               vert à partir de {DEFAULT_ALERTS.greenFrom}, rouge en dessous de {DEFAULT_ALERTS.redBelow}.
             </p>
           </ActionForm>
+        </section>
+
+        <section className="card p-5 lg:col-span-2">
+          <h2 className="font-semibold text-brand-800">Stockage des pièces jointes</h2>
+          <p className="mb-4 text-sm text-zinc-500">
+            Vérification à chaque affichage de cette page : le dossier doit exister et accepter l’écriture, sinon
+            aucun document ne peut être déposé.
+          </p>
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+            {[
+              ["État", storage.ok ? "Opérationnel" : "Indisponible"],
+              ["Message", storage.message],
+              ["Dossier", storage.root],
+              ["Taille maximale par fichier", `${storage.maxMb} Mo`],
+              ["Formats acceptés", ALLOWED_EXTENSIONS],
+            ].map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-4 border-b border-zinc-50 py-1">
+                <dt className="text-zinc-500">{label}</dt>
+                <dd className="text-right font-medium break-all">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-3">
+            <Badge tone={storage.ok ? "green" : "red"}>
+              {storage.ok ? "Téléversement disponible" : "Téléversement impossible"}
+            </Badge>
+          </p>
+          <p className="mt-3 text-xs text-zinc-500">
+            Le dossier se règle avec <code>UPLOAD_DIR</code> et la taille maximale avec <code>MAX_UPLOAD_MB</code>.
+            En production, la taille est figée à la construction de l’image : reconstruire après l’avoir modifiée.
+          </p>
         </section>
       </div>
     </>

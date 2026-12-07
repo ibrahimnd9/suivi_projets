@@ -31,10 +31,22 @@ services:
       db:
         condition: service_healthy
 
+  # Donne au volume des pièces jointes les droits de l'utilisateur de l'application
+  # (uid 1001). Nécessaire aussi sur une installation existante : un volume déjà
+  # créé appartient à root et refuse toute écriture. S'exécute puis s'arrête.
+  uploads-init:
+    image: alpine:3.21
+    command: sh -c "mkdir -p /data/uploads && chown -R 1001:1001 /data/uploads"
+    volumes:
+      - uploads:/data/uploads
+
   app:
     build:
       context: .
       target: runner
+      args:
+        # Doit rester égal à MAX_UPLOAD_MB : la limite est figée à la compilation
+        MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://synap:${POSTGRES_PASSWORD}@db:5432/synap_suivi?schema=public
@@ -51,6 +63,8 @@ services:
       - "${APP_PORT:-3000}:3000"
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      uploads-init:
         condition: service_completed_successfully
 
   # Sauvegarde quotidienne de la base (conservation 14 jours)
