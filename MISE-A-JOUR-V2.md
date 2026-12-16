@@ -12,7 +12,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 2 | Mise à jour autonome des diligences, contributions, validation | SF-06 bis, SF-06, SF-04 (socle) | Recetté en local et corrigé (A6 à A9), **à déployer** |
 | 3 | Comptes externes, organismes, cloisonnement | SF-02 | Développé, recetté en local, règles validées, **à déployer** |
 | 4 | Moteur de notification serveur, courriel, Teams | SF-03 | À faire |
-| 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | À faire |
+| 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | SF-05 développé et recetté en local ; SF-04 en cours |
 | 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | À faire |
 | 7 | Recette intégrée, documentation, formation, mise en service | — | À faire |
 
@@ -24,7 +24,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | SF-02 Utilisateurs externes et partenaires | P0 | Développé, recetté en local | Recette sur le serveur ; mode d’accès depuis l’extérieur (§ 14) |
 | SF-03 Notifications, alertes et escalades | P0 | Partiel | Moteur serveur, courriel, Teams, journal d'envoi (lot 4) |
 | SF-04 Affectations multiples, équipes et comités | P0 | Partiel | Contributions pondérées livrées ; référentiel d'équipes et de comités au lot 5 |
-| SF-05 Ordonnancement hiérarchique | P0 | À corriger | Lot 5 |
+| SF-05 Ordonnancement hiérarchique | P0 | Corrigé, recetté en local | Recette sur le serveur |
 | SF-06 / 06 bis Diligences, statuts, validation | P0 | Corrigé, recetté en local | Recette sur le serveur ; blocage des livrables requis à la soumission, lié au lot 6 |
 | SF-07 Livrables et validation documentaire | P1 | Partiel | Lot 6 |
 | SF-08 Tableaux de bord et reporting | P1 | Partiel | Lot 6 |
