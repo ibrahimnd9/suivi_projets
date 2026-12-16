@@ -1,7 +1,8 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { accessBlockedReason } from "@/lib/auth/permissions";
-import { getLastAlertScan, getNotificationSettings } from "@/lib/settings";
+import { getLastAlertScan, getLastAuditPurge, getNotificationSettings, setLastAuditPurge } from "@/lib/settings";
+import { purgeExpiredAuditLogs } from "@/lib/audit";
 import { runAlertScan } from "@/lib/alerts";
 import { familyOf, isEscalation } from "@/lib/notify/families";
 import { renderDigest, renderNotification, sendMail, smtpConfig, type MailItem } from "@/lib/notify/email";
@@ -248,6 +249,21 @@ const releaseLease = () =>
   db.appSetting.update({ where: { key: "notificationLease" }, data: { value: { until: new Date(0).toISOString() } } });
 
 /** Analyse des alertes à l'intervalle prévu, répartition des nouvelles notifications, envois. */
+/** Purge quotidienne du journal de traçabilité au-delà de sa durée de conservation (SF-13). */
+async function purgeAuditDaily(now: Date) {
+  const last = await getLastAuditPurge();
+  if (last && now.getTime() - last.getTime() < 24 * 60 * minute) return null;
+  try {
+    const purged = await purgeExpiredAuditLogs(now);
+    await setLastAuditPurge(now);
+    return purged;
+  } catch (error) {
+    // Une purge refusée ne doit pas bloquer les envois : elle sera retentée au cycle suivant.
+    console.error("[journal] purge impossible", error);
+    return null;
+  }
+}
+
 export async function runNotificationCycle(now = new Date(), { forceScan = false } = {}) {
   if (!(await acquireLease(now))) return null;
   try {
@@ -257,7 +273,8 @@ export async function runNotificationCycle(now = new Date(), { forceScan = false
       forceScan || !last || now.getTime() - last.getTime() >= settings.scanIntervalMinutes * minute ? await runAlertScan(now) : null;
     const dispatched = await dispatchPending(now);
     const delivered = await processDeliveries(now);
-    return { scan, dispatched, ...delivered };
+    const purged = await purgeAuditDaily(now);
+    return { scan, dispatched, ...delivered, purged };
   } finally {
     await releaseLease();
   }

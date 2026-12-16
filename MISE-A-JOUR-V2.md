@@ -13,7 +13,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 3 | Comptes externes, organismes, cloisonnement | SF-02 | Développé, recetté en local, règles validées, **à déployer** |
 | 4 | Moteur de notification serveur, courriel, Teams | SF-03 | Développé, recetté en local, **à déployer** (paramètres SMTP à fournir) |
 | 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | Développé, recetté en local, **à déployer** |
-| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a (livrables) développé et recetté en local ; 6b à 6g à faire |
+| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a (livrables) et 6b (audit) développés et recettés en local ; 6c à 6g à faire |
 | 7 | Recette intégrée, documentation, formation, mise en service | — | À faire |
 
 ## État par exigence
@@ -32,7 +32,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | SF-10 Risques, difficultés, décisions, incidents | P1 | En place | Registre des incidents, vérification en recette |
 | SF-11 Feuilles de temps | P1 | En place | Vérification en recette |
 | SF-12 Recherche globale | P2 | Partiel | Lot 6 |
-| SF-13 Audit, historique et traçabilité | P1 | Partiel | Traçage des consultations, rétention 10 ans (lot 6) |
+| SF-13 Audit, historique et traçabilité | P1 | Livré (lot 6b), recette locale | Recette en production |
 | SF-14 Administration, IA, gouvernance, formation | P1 | Partiel | Découpage en sous-lots (lot 6) |
 
 ## Anomalies diagnostiquées
@@ -263,6 +263,29 @@ La règle de verrouillage a été validée le même jour.
 - **Reprise** : les livrables « Livrés » existants deviennent « Soumis à validation » et attendent
   une décision ; les « Validés » gardent leur statut.
 
+## Ce qui a été livré au lot 6b — audit et traçabilité
+
+- **Consultations tracées** (« Consultation ») : chaque onglet d'un projet, la fiche d'une diligence,
+  le rapport de projet, le rapport de portefeuille et le journal lui-même. La ligne garde la page
+  vue. Une même personne qui revient sur la même page dans la demi-heure n'ajoute pas de ligne.
+- **Téléchargements tracés** (« Téléchargement ») : document, projet et version. Un double clic
+  dans les 2 minutes ne crée pas de doublon.
+- **Exports tracés** (« Export ») : jeu de données et nombre de lignes. Un export refusé reste
+  journalisé comme refus d'accès.
+- **Journal** (Administration → Journal) :
+  - nouveaux filtres par type d'objet et par objet. Un clic sur un objet affiche tout son historique ;
+  - consultations, téléchargements et exports masqués par défaut, avec une case pour les inclure ;
+  - colonne Adresse IP.
+- **Export du journal** : bouton « Exporter (Excel) », avec les filtres en cours. Il est limité à
+  50 000 lignes et réservé aux profils habilités (administrateur, direction). L'export du journal
+  est lui-même journalisé, avec ses filtres.
+- **Journal inaltérable, conservé 10 ans** : la base de données elle-même refuse toute
+  modification, toute suppression de moins de 10 ans et tout vidage de la table, même par une
+  requête SQL directe. Seule exception : l'effacement automatique du lien vers un compte supprimé.
+  Le nom de l'auteur reste conservé.
+- **Purge automatique** : une fois par jour, le moteur de notification supprime les lignes de plus
+  de 10 ans. La purge laisse elle-même une trace (« Purge ») avec le nombre de lignes supprimées.
+
 ## Ce qui a été livré au lot 4
 
 Le lot suit le plan validé le 16/12/2026, avec l'option A pour Teams : une publication dans des
@@ -353,6 +376,7 @@ le 16/12/2026.
 | Recette lot 5 — équipes et comités (SF-04) | 16/12/2026 | Base locale. Comité avec un externe refusé ; équipe comptant un externe changée en comité refusée ; animateur externe refusé. Équipe « Cellule SI » (2 internes, 1 externe) ajoutée au projet : 1 personne ajoutée, l'externe invité ; deuxième ajout sans effet. Diligence créée avec un comité valideur puis confiée à l'équipe à parts égales : 33,33 / 33,33 / 33,34 %, journalisé ; deuxième envoi refusé. En mode « reste » avec un responsable à 100 %, ajout à 0 % avec un message explicite. Après soumission, les deux membres habilités sont notifiés et voient la diligence dans « Mes actions ». La responsable, membre du comité, n'a pas l'action « Valider ». Un autre membre valide, et c'est son nom qui figure au journal. Désactivation du comité refusée tant que la validation est en cours. Conversion d'un membre de comité en externe refusée. |
 | Recette lot 4 — moteur de notification (SF-03) | 16/12/2026 | Base locale, faux serveur SMTP et faux point Workflows. Moteur démarré avec le serveur (développement et build de production) ; un courriel créé sans aucune action utilisateur est parti en 50 secondes. Lien Teams en HTTP refusé ; canal valide testé avec succès ; canal en panne testé avec le message d'erreur « Teams a répondu 500 ». Courriel de test reçu. Un cycle a produit 10 alertes : diligence en retard de 16 jours avec escalade au N+1 et au chef de projet, puis à la direction ; validation en attente depuis 11 jours avec relance des membres du comité, hors responsable, puis escalade au chef de projet. Résultat : 10 courriels et une seule publication par alerte et par canal. Le canal en panne a été retenté à 5 et 30 minutes puis 2 heures, et est passé « en échec » à la 4e tentative ; après réparation du lien, la relance depuis le journal est partie. Une famille coupée bloque le courriel d'une alerte, pas celui d'une critique. Récapitulatif prévu le lendemain à 07 h 30, heure de Dakar : un seul courriel de 2 informations, la notification déjà lue étant écartée et marquée « ignorée ». |
 | Recette lot 6a — livrables (SF-07) | 16/12/2026 | Base locale. Aucun champ Statut au formulaire ; validateur égal au responsable refusé. La responsable, simple membre, soumet sans document : refus explicite. Elle dépose v1 (le livrable passe « En cours ») puis v2, chaînée à v1. La diligence liée affiche le livrable attendu et refuse la soumission tant qu'il n'est pas validé. Après soumission, le validateur est notifié ; la responsable n'a plus d'action. Champs verrouillés, suppression masquée, document absent des versions proposées dans l'onglet Documents. Formulaire falsifié (autre document, autre validateur) refusé par le serveur. Un membre non validateur ne voit aucune action. Retour « À corriger » motivé, notifié ; v3 déposée puis nouvelle soumission et validation, la validatrice étant enregistrée. Blocage de la diligence levé et son responsable prévenu. Réouverture motivée par le chef de projet, qui efface la validation. Comité valideur : la responsable, membre du comité, n'a pas l'action « Valider » ; un autre membre l'a. Analyse : alerte de retard (responsable et chef de projet), relance des membres du comité à 11 jours et escalade au chef de projet. Journal complet par acteur. |
+| Recette lot 6b — audit (SF-13) | 16/12/2026 | Base locale. Un chef de projet ouvre la fiche, deux onglets en navigation interne et une diligence, puis revient sur deux pages : 4 consultations, sans doublon. Deux téléchargements successifs donnent 1 ligne (projet, fichier, version). Export du portefeuille : 1 ligne « 1 ligne(s) » ; jeu inconnu en 404 non tracé. Export du journal par un chef de projet : 403, refus journalisé ; export par un externe : 403, refus journalisé. Journal administrateur : consultations masquées par défaut, visibles avec la case ; filtre « Projet » puis clic sur l'objet : historique complet du projet (7 lignes) ; export CSV identique (7 lignes, date, heure et IP), tracé avec ses filtres. En base : modification, changement d'auteur, suppression d'une ligne récente et vidage refusés ; anonymisation de l'auteur acceptée ; ligne de 11 ans supprimable. Purge au premier cycle du moteur : la ligne de 11 ans est supprimée, celle de 9 ans conservée, la purge est tracée. |
 | T02 à T04, T06, T08 à T11 | — | À exécuter après les lots correspondants ; correspondance des numéros de test avec le cahier à vérifier pour le lot 3. |
 
 ## Points à confirmer (§ 14 du cahier)

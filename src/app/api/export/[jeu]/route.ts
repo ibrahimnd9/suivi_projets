@@ -6,6 +6,9 @@ import { csvResponse, decimal } from "@/lib/export";
 import { WORK_ITEM_LABELS } from "@/lib/planning-labels";
 import { buildTree, flattenTree, workItemInclude } from "@/lib/planning";
 import { RISK_STATUS_LABELS, kpiAchievement } from "@/lib/monitoring";
+import { recordAccess } from "@/lib/audit";
+
+type Viewer = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
 /** Exports Excel (CSV) filtrés selon les droits de l'utilisateur. */
 export async function GET(_: Request, { params }: RouteContext<"/api/export/[jeu]">) {
@@ -18,6 +21,31 @@ export async function GET(_: Request, { params }: RouteContext<"/api/export/[jeu
     return new Response("Accès refusé", { status: 403 });
   }
 
+  const response = await dataset(jeu, user);
+  if (response.ok) {
+    // Traçabilité (SF-13) : qui a extrait quel jeu de données, et combien de lignes.
+    await recordAccess({
+      actor: user,
+      action: "EXPORT",
+      entity: "Export",
+      entityLabel: EXPORT_LABELS[jeu] ?? jeu,
+      detail: `${response.headers.get("X-Row-Count") ?? "?"} ligne(s)`,
+    });
+  }
+  return response;
+}
+
+const EXPORT_LABELS: Record<string, string> = {
+  projets: "Portefeuille de projets",
+  planning: "Planning",
+  temps: "Feuilles de temps",
+  kpi: "Indicateurs",
+  risques: "Risques",
+  diligences: "Diligences",
+  budget: "Budget",
+};
+
+async function dataset(jeu: string, user: Viewer) {
   const visible = visibleProjectsWhere(user);
   const projectIds = (await db.project.findMany({ where: visible, select: { id: true } })).map((p) => p.id);
 

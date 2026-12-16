@@ -12,6 +12,13 @@ export const AUDIT_ACTIONS: Record<string, { label: string; tone: Tone }> = {
   ACCESS_DENIED: { label: "Accès refusé", tone: "red" },
   ACCESS_EXPIRED: { label: "Accès échu", tone: "amber" },
   INVITE: { label: "Invitation d’un externe", tone: "brand" },
+  VIEW: { label: "Consultation", tone: "zinc" },
+  DOWNLOAD: { label: "Téléchargement", tone: "brand" },
+  EXPORT: { label: "Export", tone: "brand" },
+  PURGE: { label: "Purge (conservation échue)", tone: "amber" },
 };
 
 export const auditAction = (action: string) => AUDIT_ACTIONS[action] ?? { label: action, tone: "zinc" as Tone };
+
+/** Actions de simple lecture, masquables dans le journal. */
+export const READ_ACTIONS = ["VIEW", "DOWNLOAD", "EXPORT"];

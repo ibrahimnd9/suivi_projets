@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { recordView } from "@/lib/audit";
 import { can, canViewProject } from "@/lib/auth/permissions";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Profile } from "@/generated/prisma/enums";
@@ -51,10 +52,15 @@ export const projectDetailInclude = {
 export type ProjectDetail = Prisma.ProjectGetPayload<{ include: typeof projectDetailInclude }>;
 
 /** Charge un projet si l'utilisateur a le droit de le voir, sinon null. */
-export async function getVisibleProject(id: string, user: Viewer) {
+/**
+ * Fiche projet visible par l'utilisateur. Appelée au rendu des pages projet, elle trace aussi la
+ * consultation (SF-13), une fois par personne, page et demi-heure.
+ */
+export async function getVisibleProject(id: string, user: Viewer & { firstName: string; lastName: string }) {
   const project = await db.project.findUnique({ where: { id }, include: projectDetailInclude });
-  if (!project) return null;
-  return canViewProject(user, project) ? project : null;
+  if (!project || !canViewProject(user, project)) return null;
+  await recordView(user, "Projet", project.id, `${project.code} — ${project.name}`);
+  return project;
 }
 
 /** Champs personnalisés applicables à un projet : ceux de son type + les siens. */

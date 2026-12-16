@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
+import { recordView } from "@/lib/audit";
 import { visibleProjectsWhere } from "@/lib/projects";
 import { projectHealth, HEALTH_TONES } from "@/lib/health";
 import { getAlertSettings, getHealthWeights } from "@/lib/settings";
@@ -13,6 +14,7 @@ export const metadata: Metadata = { title: "Rapport de portefeuille" };
 
 export default async function PortfolioReportPage() {
   const user = await requireUser();
+  await recordView(user, "Rapport", null, "Rapport de portefeuille");
   const now = new Date();
   const [weights, alerts] = await Promise.all([getHealthWeights(), getAlertSettings()]);
 

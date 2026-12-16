@@ -119,3 +119,18 @@ export async function setLastAlertScan(at: Date) {
     create: { key: "lastAlertScan", value: { at: at.toISOString() } },
   });
 }
+
+/** Dernière purge du journal (une par jour suffit). */
+export async function getLastAuditPurge(): Promise<Date | null> {
+  const row = await db.appSetting.findUnique({ where: { key: "lastAuditPurge" } });
+  const value = row?.value as { at?: string } | undefined;
+  return value?.at ? new Date(value.at) : null;
+}
+
+export async function setLastAuditPurge(at: Date) {
+  await db.appSetting.upsert({
+    where: { key: "lastAuditPurge" },
+    update: { value: { at: at.toISOString() } },
+    create: { key: "lastAuditPurge", value: { at: at.toISOString() } },
+  });
+}

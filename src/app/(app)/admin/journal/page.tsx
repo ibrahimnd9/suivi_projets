@@ -2,47 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/session";
+import { AUDIT_RETENTION_YEARS, recordView } from "@/lib/audit";
+import { auditSearchParams, auditWhere, parseAuditFilters, type AuditFilters } from "@/lib/audit-query";
 import { Badge, EmptyState, PageHeader, formatDateTime } from "@/components/ui";
-import type { Prisma } from "@/generated/prisma/client";
 import { AUDIT_ACTIONS, auditAction } from "@/lib/audit-labels";
 
 export const metadata: Metadata = { title: "Journal de traçabilité" };
 
 const PAGE_SIZE = 50;
 
-const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
-
 export default async function JournalPage({ searchParams }: PageProps<"/admin/journal">) {
-  await requirePermission("admin.audit");
+  const user = await requirePermission("admin.audit");
   const sp = await searchParams;
-  const q = str(sp.q).trim();
-  const action = str(sp.action);
-  const userId = str(sp.utilisateur);
-  const from = str(sp.du);
-  const to = str(sp.au);
-  const page = Math.max(1, Number(str(sp.page)) || 1);
+  const filters = parseAuditFilters(sp);
+  const page = Math.max(1, Number(typeof sp.page === "string" ? sp.page : "") || 1);
+  const where = auditWhere(filters);
+  await recordView(user, "Journal", null, "Journal de traçabilité");
 
-  const where: Prisma.AuditLogWhereInput = {
-    ...(q && {
-      OR: [
-        { entity: { contains: q, mode: "insensitive" } },
-        { entityLabel: { contains: q, mode: "insensitive" } },
-        { field: { contains: q, mode: "insensitive" } },
-        { oldValue: { contains: q, mode: "insensitive" } },
-        { newValue: { contains: q, mode: "insensitive" } },
-      ],
-    }),
-    ...(action && { action }),
-    ...(userId && { userId }),
-    ...((from || to) && {
-      createdAt: {
-        ...(from && { gte: new Date(`${from}T00:00:00`) }),
-        ...(to && { lte: new Date(`${to}T23:59:59.999`) }),
-      },
-    }),
-  };
-
-  const [logs, total, users] = await Promise.all([
+  const [logs, total, users, entities, objectLog] = await Promise.all([
     db.auditLog.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -51,40 +28,69 @@ export default async function JournalPage({ searchParams }: PageProps<"/admin/jo
     }),
     db.auditLog.count({ where }),
     db.user.findMany({ orderBy: [{ lastName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
+    db.auditLog.findMany({ distinct: ["entity"], select: { entity: true }, orderBy: { entity: "asc" } }),
+    filters.entityId
+      ? db.auditLog.findFirst({
+          where: { entityId: filters.entityId, entityLabel: { not: null } },
+          orderBy: { createdAt: "desc" },
+          select: { entity: true, entityLabel: true },
+        })
+      : null,
   ]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const pageLink = (p: number) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (action) params.set("action", action);
-    if (userId) params.set("utilisateur", userId);
-    if (from) params.set("du", from);
-    if (to) params.set("au", to);
-    params.set("page", String(p));
+  const link = (changes: Partial<AuditFilters>, p?: number) => {
+    const params = auditSearchParams({ ...filters, ...changes });
+    if (p) params.set("page", String(p));
     return `/admin/journal?${params}`;
   };
+  const exportHref = `/api/journal?${auditSearchParams(filters)}`;
 
   return (
     <>
-      <PageHeader title="Journal de traçabilité" description={`${total} événement${total > 1 ? "s" : ""} enregistré${total > 1 ? "s" : ""}`} />
+      <PageHeader
+        title="Journal de traçabilité"
+        description={`${total} événement${total > 1 ? "s" : ""} · conservation garantie ${AUDIT_RETENTION_YEARS} ans, journal non modifiable`}
+        actions={<a href={exportHref} className="btn btn-secondary">Exporter (Excel)</a>}
+      />
 
-      <form className="card mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_12rem_12rem_9.5rem_9.5rem_auto]">
-        <input name="q" defaultValue={q} placeholder="Rechercher (objet, champ, valeur)…" className="input" />
-        <select name="action" defaultValue={action} className="input" aria-label="Action">
+      {filters.entityId && (
+        <div className="card mb-4 flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+          <span>
+            Historique de l’objet <strong>{objectLog?.entityLabel ?? filters.entityId}</strong>
+            {objectLog && <span className="text-zinc-500"> ({objectLog.entity})</span>}
+          </span>
+          <Link href={link({ entityId: "" })} className="text-brand-600 hover:underline">Retirer ce filtre</Link>
+        </div>
+      )}
+
+      <form className="card mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        {filters.entityId && <input type="hidden" name="objet" value={filters.entityId} />}
+        <input name="q" defaultValue={filters.q} placeholder="Rechercher (objet, champ, valeur)…" className="input" />
+        <select name="action" defaultValue={filters.action} className="input" aria-label="Action">
           <option value="">Toutes les actions</option>
           {Object.entries(AUDIT_ACTIONS).map(([value, a]) => (
             <option key={value} value={value}>{a.label}</option>
           ))}
         </select>
-        <select name="utilisateur" defaultValue={userId} className="input" aria-label="Utilisateur">
+        <select name="type" defaultValue={filters.entity} className="input" aria-label="Type d’objet">
+          <option value="">Tous les types d’objet</option>
+          {entities.map((e) => (
+            <option key={e.entity} value={e.entity}>{e.entity}</option>
+          ))}
+        </select>
+        <select name="utilisateur" defaultValue={filters.userId} className="input" aria-label="Utilisateur">
           <option value="">Tous les utilisateurs</option>
           {users.map((u) => (
             <option key={u.id} value={u.id}>{u.lastName.toUpperCase()} {u.firstName}</option>
           ))}
         </select>
-        <input type="date" name="du" defaultValue={from} className="input" aria-label="Du" />
-        <input type="date" name="au" defaultValue={to} className="input" aria-label="Au" />
+        <input type="date" name="du" defaultValue={filters.from} className="input" aria-label="Du" />
+        <input type="date" name="au" defaultValue={filters.to} className="input" aria-label="Au" />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="lectures" value="1" defaultChecked={filters.reads} />
+          Inclure consultations, téléchargements et exports
+        </label>
         <button className="btn btn-secondary">Filtrer</button>
       </form>
 
@@ -102,6 +108,7 @@ export default async function JournalPage({ searchParams }: PageProps<"/admin/jo
                 <th>Donnée modifiée</th>
                 <th>Ancienne valeur</th>
                 <th>Nouvelle valeur</th>
+                <th>Adresse IP</th>
               </tr>
             </thead>
             <tbody>
@@ -112,13 +119,22 @@ export default async function JournalPage({ searchParams }: PageProps<"/admin/jo
                     <td className="whitespace-nowrap">{formatDateTime(log.createdAt)}</td>
                     <td className="whitespace-nowrap">{log.userName ?? <span className="text-zinc-400">—</span>}</td>
                     <td><Badge tone={a.tone}>{a.label}</Badge></td>
-                    <td>
+                    <td className="min-w-56">
                       <span className="text-xs text-zinc-500">{log.entity}</span>
-                      <p>{log.entityLabel ?? "—"}</p>
+                      {log.entityId && log.entityId !== filters.entityId ? (
+                        <p>
+                          <Link href={link({ entityId: log.entityId }, 1)} className="hover:underline" title="Voir tout l’historique de cet objet">
+                            {log.entityLabel ?? log.entityId}
+                          </Link>
+                        </p>
+                      ) : (
+                        <p>{log.entityLabel ?? "—"}</p>
+                      )}
                     </td>
                     <td>{log.field ?? "—"}</td>
                     <td className="max-w-48 truncate text-zinc-500" title={log.oldValue ?? ""}>{log.oldValue ?? "—"}</td>
                     <td className="max-w-48 truncate" title={log.newValue ?? ""}>{log.newValue ?? "—"}</td>
+                    <td className="whitespace-nowrap text-xs text-zinc-500">{log.ipAddress ?? "—"}</td>
                   </tr>
                 );
               })}
@@ -131,8 +147,8 @@ export default async function JournalPage({ searchParams }: PageProps<"/admin/jo
         <div className="mt-4 flex items-center justify-between text-sm">
           <span className="text-zinc-500">Page {page} / {pages}</span>
           <div className="flex gap-2">
-            {page > 1 && <Link href={pageLink(page - 1)} className="btn btn-secondary">Précédent</Link>}
-            {page < pages && <Link href={pageLink(page + 1)} className="btn btn-secondary">Suivant</Link>}
+            {page > 1 && <Link href={link({}, page - 1)} className="btn btn-secondary">Précédent</Link>}
+            {page < pages && <Link href={link({}, page + 1)} className="btn btn-secondary">Suivant</Link>}
           </div>
         </div>
       )}

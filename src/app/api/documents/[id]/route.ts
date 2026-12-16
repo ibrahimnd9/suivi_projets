@@ -3,6 +3,7 @@ import { getCurrentUser, recordAccessDenied } from "@/lib/auth/session";
 import { canViewProject, isExternal } from "@/lib/auth/permissions";
 import { externalDocumentWhere } from "@/lib/external";
 import { readStoredFile } from "@/lib/storage";
+import { recordAccess } from "@/lib/audit";
 
 /** Téléchargement d'un document, réservé aux personnes autorisées sur le projet. */
 export async function GET(_: Request, { params }: RouteContext<"/api/documents/[id]">) {
@@ -26,6 +27,16 @@ export async function GET(_: Request, { params }: RouteContext<"/api/documents/[
 
   try {
     const content = await readStoredFile(document.storageKey);
+    // Traçabilité (SF-13) : un double clic ou une reprise de téléchargement ne crée pas de doublon.
+    await recordAccess({
+      actor: user,
+      action: "DOWNLOAD",
+      entity: "Document",
+      entityId: document.id,
+      entityLabel: `${document.project.code} — ${document.fileName}`,
+      detail: `version ${document.version}`,
+      dedupeMinutes: 2,
+    });
     return new Response(new Uint8Array(content), {
       headers: {
         "Content-Type": document.mimeType,

@@ -19,6 +19,9 @@ export function csvResponse(filename: string, headers: string[], rows: unknown[]
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filename}-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "Cache-Control": "private, no-store",
+      // Nombre de lignes exportées, repris dans le journal de traçabilité.
+      "X-Row-Count": String(rows.length),
     },
   });
 }
