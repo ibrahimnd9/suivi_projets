@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { getCurrentUser, displayName, recordAccessDenied } from "@/lib/auth/session";
-import { can, isExternal } from "@/lib/auth/permissions";
+import { can, isExternal, PROFILE_LABELS } from "@/lib/auth/permissions";
+import { PROFILES, PROJECT_RULES, accessReview, permissionRows } from "@/lib/governance";
 import { visibleProjectsWhere } from "@/lib/projects";
 import { csvResponse, decimal } from "@/lib/export";
 import { WORK_ITEM_LABELS } from "@/lib/planning-labels";
@@ -56,7 +57,14 @@ const EXPORT_LABELS: Record<string, string> = {
   "tableau-de-bord": "Tableau de bord par projet",
   retards: "Retards et escalades",
   incidents: "Incidents",
+  droits: "Matrice des droits",
+  acces: "Revue des accès",
 };
+
+async function forbidden(user: Viewer, jeu: string) {
+  await recordAccessDenied(user, "Export réservé à l’administration", `export ${jeu}`);
+  return new Response("Accès refusé", { status: 403 });
+}
 
 /** Périmètre du tableau de bord : projets visibles, éventuellement restreints à une direction. */
 function dashboardScope(user: Viewer, params: URLSearchParams): Prisma.ProjectWhereInput {
@@ -284,6 +292,44 @@ async function dataset(jeu: string, user: Viewer, params: URLSearchParams) {
           i.description, i.impact, i.immediateActions, i.rootCause, i.resolution,
           i.resolvedAt ? stamp.format(i.resolvedAt) : "", i.closedAt ? stamp.format(i.closedAt) : "", i.risk?.title, i._count.diligences,
         ]),
+      );
+    }
+
+    case "droits": {
+      // Matrice des droits (SF-14) : profils habilités au journal ou à la gestion des comptes.
+      if (!can(user.profile, "admin.audit") && !can(user.profile, "admin.users")) return forbidden(user, jeu);
+      return csvResponse(
+        "matrice-des-droits",
+        ["Droit", ...PROFILES.map((p) => PROFILE_LABELS[p])],
+        [
+          ...permissionRows().map((r) => [r.label, ...PROFILES.map((p) => (r.profiles[p] ? "Oui" : "Non"))]),
+          ...PROJECT_RULES.map((r) => [r.subject, r.rule]),
+        ],
+      );
+    }
+
+    case "acces": {
+      if (!can(user.profile, "admin.users")) return forbidden(user, jeu);
+      const jours = Number(params.get("jours"));
+      const review = await accessReview({ inactiveDays: [30, 60, 90, 180, 365].includes(jours) ? jours : 90 });
+      const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
+      const groups: [string, typeof review.inactive][] = [
+        [`Sans connexion depuis ${review.inactiveDays} jours`, review.inactive],
+        ["Externe à l’accès échu", review.expired],
+        [`Fin d’accès sous ${review.expiringDays} jours`, review.expiring],
+        ["Sans N+1", review.noManager],
+        ["Verrouillé", review.locked],
+        ["Administrateur", review.admins],
+      ];
+      return csvResponse(
+        "revue-des-acces",
+        ["Motif", "Nom", "Courriel", "Profil", "Direction ou organisme", "Dernière connexion", "Créé le", "Fin d’accès"],
+        groups.flatMap(([motif, users]) =>
+          users.map((u) => [
+            motif, displayName(u), u.email, PROFILE_LABELS[u.profile], u.organization?.name ?? u.direction?.code ?? "",
+            day(u.lastLoginAt), day(u.createdAt), day(u.accessExpiresAt),
+          ]),
+        ),
       );
     }
 

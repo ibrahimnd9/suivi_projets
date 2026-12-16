@@ -27,8 +27,7 @@ import {
   Handshake,
   UsersRound,
   Send,
-  type LucideIcon,
-} from "lucide-react";
+  type LucideIcon, KeyRound, UserCheck, FileSignature, Activity } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; soon?: boolean; badge?: number };
 export type NavSection = { title?: string; items: NavItem[] };
@@ -58,6 +57,10 @@ const ICONS = {
   strategy: Compass,
   ptba: Network,
   docs: FileText,
+  rights: KeyRound,
+  review: UserCheck,
+  charter: FileSignature,
+  health: Activity,
 } satisfies Record<string, LucideIcon>;
 
 export function SidebarNav({ sections }: { sections: NavSection[] }) {

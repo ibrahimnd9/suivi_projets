@@ -60,9 +60,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (can(user.profile, "admin.referentiels")) admin.items.push({ href: "/admin/referentiels", label: "Référentiels", icon: "referentiels" });
   if (can(user.profile, "admin.customFields")) admin.items.push({ href: "/admin/rubriques", label: "Rubriques", icon: "fields" });
   if (can(user.profile, "admin.users")) admin.items.push({ href: "/admin/import", label: "Import de données", icon: "import" });
+  if (can(user.profile, "admin.users")) admin.items.push({ href: "/admin/acces", label: "Revue des accès", icon: "review" });
+  if (can(user.profile, "admin.users")) admin.items.push({ href: "/admin/charte", label: "Charte d’utilisation", icon: "charter" });
   if (can(user.profile, "admin.referentiels")) admin.items.push({ href: "/admin/parametres", label: "Paramètres", icon: "settings" });
   if (can(user.profile, "admin.referentiels")) admin.items.push({ href: "/admin/notifications", label: "Notifications et envois", icon: "send" });
   if (can(user.profile, "admin.audit")) admin.items.push({ href: "/admin/journal", label: "Journal", icon: "audit" });
+  if (can(user.profile, "admin.audit") || can(user.profile, "admin.users"))
+    admin.items.push({ href: "/admin/droits", label: "Matrice des droits", icon: "rights" });
+  if (can(user.profile, "admin.referentiels")) admin.items.push({ href: "/admin/supervision", label: "Santé de la plateforme", icon: "health" });
   if (admin.items.length) sections.push(admin);
 
   return (

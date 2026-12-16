@@ -161,6 +161,8 @@ model User {
   /// Familles d'alertes pour lesquelles la personne ne veut pas de courriel (hors critiques)
   emailMutedFamilies String[]   @default([])
   teamMemberships  TeamMember[]
+  chartersPublished Charter[]
+  charterAcceptances CharterAcceptance[]
 
   @@index([directionId])
   @@index([poleId])
@@ -282,6 +284,34 @@ model AppSetting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+// ─── Charte d'utilisation (SF-14) ───────────────────────────────────────────
+
+/// Version publiée de la charte d'utilisation. Une version publiée ne se modifie plus :
+/// un changement se fait par une nouvelle version, que chacun doit accepter à nouveau.
+model Charter {
+  id            String   @id @default(cuid())
+  version       Int      @unique
+  title         String
+  content       String
+  publishedAt   DateTime @default(now())
+  publishedById String?
+  publishedBy   User?    @relation(fields: [publishedById], references: [id], onDelete: SetNull)
+  acceptances   CharterAcceptance[]
+}
+
+model CharterAcceptance {
+  id         String   @id @default(cuid())
+  charterId  String
+  charter    Charter  @relation(fields: [charterId], references: [id], onDelete: Restrict)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  acceptedAt DateTime @default(now())
+  ipAddress  String?
+
+  @@unique([charterId, userId])
+  @@index([userId])
 }
 
 // ─── Journal de traçabilité ─────────────────────────────────────────────────

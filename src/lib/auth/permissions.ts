@@ -57,6 +57,19 @@ export type Permission =
   | "ptba.manage"
   | "ptba.validate";
 
+export const PERMISSION_LABELS: Record<Permission, string> = {
+  "admin.users": "Gérer les utilisateurs, la charte et la revue des accès",
+  "admin.organisation": "Gérer directions, pôles, organismes, équipes et comités",
+  "admin.referentiels": "Gérer référentiels, paramètres et notifications",
+  "admin.audit": "Consulter le journal de traçabilité et la matrice des droits",
+  "admin.customFields": "Gérer les rubriques personnalisées",
+  "projects.create": "Créer un projet",
+  "projects.viewAll": "Voir tout le portefeuille de projets",
+  "strategy.manage": "Gérer le plan stratégique",
+  "ptba.manage": "Gérer le PTBA",
+  "ptba.validate": "Valider le PTBA",
+};
+
 const MATRIX: Record<Profile, Permission[]> = {
   ADMIN: [
     "admin.users",
@@ -76,6 +89,9 @@ const MATRIX: Record<Profile, Permission[]> = {
   // Aucun droit transversal : l'accès d'un externe découle uniquement de ses affectations.
   EXTERNE: [],
 };
+
+/** Matrice des droits transversaux, en lecture seule (SF-14). */
+export const PERMISSION_MATRIX: Readonly<Record<Profile, readonly Permission[]>> = MATRIX;
 
 export function can(profile: Profile, permission: Permission) {
   return MATRIX[profile].includes(permission);

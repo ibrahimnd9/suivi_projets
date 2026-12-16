@@ -4,6 +4,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { pendingCharter } from "@/lib/charter";
 import { accessBlockedReason, can, type Permission } from "@/lib/auth/permissions";
 
 export const SESSION_COOKIE = "synap_session";
@@ -74,10 +75,17 @@ export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>
  * dans les pages et actions qui l'acceptent explicitement (`allowExternal`). Toute page ou
  * action nouvelle est donc fermée aux externes par défaut. Le refus est journalisé.
  */
-export async function requireUser({ allowPendingPassword = false, allowExternal = false } = {}) {
+export async function requireUser({
+  allowPendingPassword = false,
+  allowExternal = false,
+  allowPendingCharter = false,
+} = {}) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (user.mustChangePassword && !allowPendingPassword) redirect("/compte?premiere=1");
+  // Charte d'utilisation (SF-14) : tant que la dernière version n'est pas acceptée, seuls
+  // l'écran de la charte et « Mon compte » (mot de passe provisoire) sont accessibles.
+  if (!allowPendingCharter && !allowPendingPassword && (await pendingCharter(user.id))) redirect("/charte");
   if (user.profile === "EXTERNE" && !allowExternal) {
     await recordAccessDenied(user, "Espace réservé aux utilisateurs internes");
     redirect("/mes-actions?refus=1");

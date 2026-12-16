@@ -16,6 +16,8 @@ export const AUDIT_ACTIONS: Record<string, { label: string; tone: Tone }> = {
   DOWNLOAD: { label: "Téléchargement", tone: "brand" },
   EXPORT: { label: "Export", tone: "brand" },
   PURGE: { label: "Purge (conservation échue)", tone: "amber" },
+  CHARTER_PUBLISH: { label: "Publication de la charte", tone: "brand" },
+  CHARTER_ACCEPT: { label: "Acceptation de la charte", tone: "green" },
 };
 
 export const auditAction = (action: string) => AUDIT_ACTIONS[action] ?? { label: action, tone: "zinc" as Tone };
