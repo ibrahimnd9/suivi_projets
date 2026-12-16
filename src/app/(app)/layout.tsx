@@ -39,6 +39,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (can(user.profile, "admin.users")) admin.items.push({ href: "/admin/utilisateurs", label: "Utilisateurs", icon: "users" });
   if (can(user.profile, "admin.organisation")) admin.items.push({ href: "/admin/organisation", label: "Directions & pôles", icon: "organisation" });
   if (can(user.profile, "admin.organisation")) admin.items.push({ href: "/admin/organismes", label: "Organismes partenaires", icon: "partners" });
+  if (can(user.profile, "admin.organisation")) admin.items.push({ href: "/admin/equipes", label: "Équipes et comités", icon: "teams" });
   if (can(user.profile, "admin.referentiels")) admin.items.push({ href: "/admin/referentiels", label: "Référentiels", icon: "referentiels" });
   if (can(user.profile, "admin.customFields")) admin.items.push({ href: "/admin/rubriques", label: "Rubriques", icon: "fields" });
   if (can(user.profile, "admin.users")) admin.items.push({ href: "/admin/import", label: "Import de données", icon: "import" });

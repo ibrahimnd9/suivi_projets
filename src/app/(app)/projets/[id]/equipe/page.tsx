@@ -6,7 +6,8 @@ import { getVisibleProject } from "@/lib/projects";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, EmptyState, formatDate } from "@/components/ui";
-import { removeMember, saveMember } from "@/app/(app)/projets/actions";
+import { addTeamToProject, removeMember, saveMember } from "@/app/(app)/projets/actions";
+import { TEAM_KIND_LABELS, activeTeams } from "@/lib/teams";
 import { ProjectRole } from "@/generated/prisma/enums";
 
 export default async function ProjectTeamPage({ params }: PageProps<"/projets/[id]/equipe">) {
@@ -31,6 +32,7 @@ export default async function ProjectTeamPage({ params }: PageProps<"/projets/[i
         select: { id: true, firstName: true, lastName: true, jobTitle: true, profile: true, organization: true },
       })
     : [];
+  const teams = editable ? await activeTeams() : [];
   const internals = people.filter((p) => p.profile !== "EXTERNE");
   const externals = people.filter((p) => p.profile === "EXTERNE");
 
@@ -83,6 +85,26 @@ export default async function ProjectTeamPage({ params }: PageProps<"/projets/[i
           <p className="mt-3 text-xs text-zinc-500">
             Affecter une personne déjà présente met à jour son rôle et sa charge prévue. Un externe est invité comme
             membre ou observateur : il n’accède qu’aux diligences et aux pièces qui lui sont confiées.
+          </p>
+        </section>      )}
+
+      {editable && teams.length > 0 && (
+        <section className="card p-5">
+          <h2 className="mb-3 font-semibold text-brand-800">Ajouter une équipe ou un comité</h2>
+          <ActionForm action={addTeamToProject.bind(null, project.id)} submitLabel="Ajouter ses membres" className="flex flex-wrap items-end gap-3">
+            <div className="min-w-64">
+              <label className="label">Équipe ou comité</label>
+              <select name="teamId" required className="input">
+                {teams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {TEAM_KIND_LABELS[t.kind]} {t.name} ({t.members.length} membre{t.members.length > 1 ? "s" : ""})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </ActionForm>
+          <p className="mt-3 text-xs text-zinc-500">
+            Les membres absents du projet sont affectés comme « Membre » ; les personnes déjà présentes gardent leur rôle.
           </p>
         </section>
       )}

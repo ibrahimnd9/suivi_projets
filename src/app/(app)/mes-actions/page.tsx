@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/db";
+import { committeeLabel } from "@/lib/teams";
 import { requireUser } from "@/lib/auth/session";
 import { isExternal } from "@/lib/auth/permissions";
 import { isLate, milestoneState } from "@/lib/planning";
@@ -31,7 +32,13 @@ export default async function MyActionsPage({ searchParams }: PageProps<"/mes-ac
     }),
     db.diligence.findMany({
       where: {
-        OR: [{ ownerId: user.id }, { contributions: { some: { userId: user.id } } }, { validatorId: user.id }],
+        OR: [
+          { ownerId: user.id },
+          { contributions: { some: { userId: user.id } } },
+          { validatorId: user.id },
+          // Validation collégiale : les membres d'un comité valideur actif (SF-04)
+          ...(external ? [] : [{ validatorTeam: { active: true, members: { some: { userId: user.id } } } }]),
+        ],
         // Un externe retiré de l'équipe d'un projet n'en voit plus les diligences.
         ...(external ? { project: { members: { some: { userId: user.id } } } } : {}),
       },
@@ -40,6 +47,7 @@ export default async function MyActionsPage({ searchParams }: PageProps<"/mes-ac
         status: true,
         priority: true,
         contributions: { where: { userId: user.id } },
+        validatorTeam: { select: { name: true } },
       },
       orderBy: [{ dueDate: "asc" }],
     }),
@@ -179,7 +187,9 @@ export default async function MyActionsPage({ searchParams }: PageProps<"/mes-ac
                             ? "Responsable principal"
                             : diligence.validatorId === user.id
                               ? "Validateur"
-                              : `Contribution : ${Number(diligence.contributions[0]?.progress ?? 0)} %`}
+                              : diligence.validatorTeam && diligence.contributions.length === 0
+                                ? `Validation collégiale — ${committeeLabel(diligence.validatorTeam.name)}`
+                                : `Contribution : ${Number(diligence.contributions[0]?.progress ?? 0)} %`}
                         </p>
                         <p className="font-mono text-xs text-zinc-400">{diligence.project.code}</p>
                       </td>

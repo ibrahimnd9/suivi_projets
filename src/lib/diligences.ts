@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Profile } from "@/generated/prisma/enums";
+import { committeeValidators } from "@/lib/teams";
 
 /**
  * Circuit de référence du cahier v2.1 :
@@ -80,6 +81,7 @@ export const contributionsFrozen = (statusCode: string) => FROZEN_STATUSES.inclu
 export const diligenceInclude = {
   owner: true,
   validator: true,
+  validatorTeam: { include: { members: { include: { user: true } } } },
   status: true,
   priority: true,
   meeting: true,
@@ -118,10 +120,14 @@ export function diligenceRoles(user: Viewer, diligence: DiligenceDetail, project
   const lead = isProjectLead(user, project);
   const responsable = diligence.ownerId === user.id;
   const contributeur = diligence.contributions.some((c) => c.userId === user.id);
-  // Sans validateur désigné, le responsable qualifié valide lui-même ; à défaut, le chef de projet.
+  // Validateur désigné, ou tout membre habilité du comité valideur (SF-04). Sans désignation,
+  // le responsable qualifié valide lui-même ; à défaut, le chef de projet.
   const validateur = diligence.validatorId
     ? diligence.validatorId === user.id || user.profile === "ADMIN"
-    : (responsable && !needsValidator(diligence.owner?.profile)) || lead;
+    : diligence.validatorTeam
+      ? (diligence.validatorTeam.active && committeeValidators(diligence.validatorTeam.members, diligence.ownerId).includes(user.id)) ||
+        user.profile === "ADMIN"
+      : (responsable && !needsValidator(diligence.owner?.profile)) || lead;
   return { lead, responsable, contributeur, validateur };
 }
 
@@ -177,7 +183,12 @@ export function submissionBlockers(diligence: DiligenceDetail): string[] {
   if (consolidatedProgress(diligence.contributions) < 100) {
     blockers.push("L’avancement consolidé n’atteint pas 100 %.");
   }
-  if (needsValidator(diligence.owner?.profile) && !diligence.validatorId) {
+  if (diligence.validatorTeam) {
+    if (!diligence.validatorTeam.active) blockers.push(`Le comité valideur « ${diligence.validatorTeam.name} » est désactivé.`);
+    else if (committeeValidators(diligence.validatorTeam.members, diligence.ownerId).length === 0) {
+      blockers.push(`Le comité « ${diligence.validatorTeam.name} » ne compte aucun membre habilité à valider.`);
+    }
+  } else if (needsValidator(diligence.owner?.profile) && !diligence.validatorId) {
     blockers.push("Aucun validateur n’est désigné pour cette diligence.");
   }
   return blockers;

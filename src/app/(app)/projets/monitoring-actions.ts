@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { checkValidatorChoice, committeeLabel, parseValidatorChoice } from "@/lib/teams";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { canEditProject } from "@/lib/auth/permissions";
 import { audit, auditChanges } from "@/lib/audit";
@@ -226,7 +227,7 @@ const DILIGENCE_LABELS = {
   meeting: "Réunion d’origine",
 };
 
-const diligenceInclude = { owner: true, validator: true, status: true, priority: true, meeting: true } as const;
+const diligenceInclude = { owner: true, validator: true, validatorTeam: true, status: true, priority: true, meeting: true } as const;
 
 const diligenceView = (d: {
   title: string;
@@ -234,6 +235,7 @@ const diligenceView = (d: {
   description: string | null;
   owner: { firstName: string; lastName: string } | null;
   validator: { firstName: string; lastName: string } | null;
+  validatorTeam: { name: string } | null;
   issuedAt: Date | null;
   dueDate: Date | null;
   closedAt: Date | null;
@@ -247,7 +249,7 @@ const diligenceView = (d: {
   origin: d.origin,
   description: d.description,
   owner: d.owner ? displayName(d.owner) : null,
-  validator: d.validator ? displayName(d.validator) : null,
+  validator: d.validator ? displayName(d.validator) : d.validatorTeam ? committeeLabel(d.validatorTeam.name) : null,
   issuedAt: asDate(d.issuedAt),
   dueDate: asDate(d.dueDate),
   closedAt: asDate(d.closedAt),
@@ -266,20 +268,15 @@ export async function saveDiligence(
 ): Promise<FormState> {
   const context = await requireEditableProject(projectId);
   if ("error" in context) return { error: context.error };
-  const parsed = diligenceSchema.safeParse(Object.fromEntries(formData));
+  // Le validateur est un individu ou un comité (« comite:<id> », SF-04)
+  const choice = parseValidatorChoice(formData.get("validatorId"));
+  const parsed = diligenceSchema.safeParse({ ...Object.fromEntries(formData), validatorId: choice.validatorId ?? "" });
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
   // Le statut et la date de clôture ne se saisissent pas ici : ils suivent le circuit de
   // validation (changeStatus), seul garant des transitions et des conditions de soumission.
-  const data = parsed.data;
-  if (data.validatorId && data.validatorId === data.ownerId) {
-    return { fieldErrors: { validatorId: ["Le validateur doit être distinct du responsable principal."] } };
-  }
-  if (data.validatorId) {
-    const validator = await db.user.findUnique({ where: { id: data.validatorId }, select: { profile: true } });
-    if (validator?.profile === "EXTERNE") {
-      return { fieldErrors: { validatorId: ["Un utilisateur externe ne peut pas être validateur."] } };
-    }
-  }
+  const data = { ...parsed.data, validatorTeamId: choice.validatorTeamId };
+  const checked = await checkValidatorChoice(choice, data.ownerId);
+  if ("error" in checked) return { fieldErrors: { validatorId: [checked.error] } };
 
   if (diligenceId) {
     const before = await db.diligence.findUnique({ where: { id: diligenceId }, include: diligenceInclude });

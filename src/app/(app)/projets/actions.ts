@@ -347,6 +347,71 @@ export async function saveMember(projectId: string, _: FormState, formData: Form
   return { success: `${displayName(member.user)} fait partie de l’équipe.` };
 }
 
+/**
+ * Ajoute en une fois les membres d'une équipe ou d'un comité à l'équipe du projet (SF-04),
+ * avec le rôle « Membre ». Les personnes déjà affectées gardent leur rôle ; un externe n'est
+ * retenu que si son accès et son organisme sont valides (SF-02), et il reçoit son invitation.
+ */
+export async function addTeamToProject(projectId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const context = await requireEditableProject(projectId);
+  if ("error" in context) return { error: context.error };
+  const team = await db.team.findUnique({
+    where: { id: String(formData.get("teamId") ?? "") },
+    include: { members: { include: { user: { include: { organization: true } } } } },
+  });
+  if (!team || !team.active) return { error: "Équipe introuvable ou désactivée." };
+  const project = await db.project.findUniqueOrThrow({ where: { id: projectId }, include: { members: true } });
+  const present = new Set(project.members.map((m) => m.userId));
+
+  const skipped: string[] = [];
+  const added = team.members
+    .map((m) => m.user)
+    .filter((u) => {
+      if (present.has(u.id)) return false;
+      const valid =
+        u.active && (u.profile !== "EXTERNE" || (!!u.accessExpiresAt && !accessExpired(u) && !!u.organization?.active));
+      if (!valid) skipped.push(displayName(u));
+      return valid;
+    });
+  if (added.length === 0) {
+    return { error: skipped.length ? `Aucun membre ajouté (compte désactivé ou accès échu : ${skipped.join(", ")}).` : "Tous les membres de cette équipe font déjà partie du projet." };
+  }
+
+  await db.projectMember.createMany({
+    data: added.map((u) => ({ projectId, userId: u.id, role: "MEMBRE" as const })),
+    skipDuplicates: true,
+  });
+  const externals = added.filter((u) => u.profile === "EXTERNE");
+  await audit({
+    actor: context.user,
+    action: externals.length ? "INVITE" : "UPDATE",
+    entity: "Projet",
+    entityId: projectId,
+    entityLabel: `${project.code} — ${project.name}`,
+    field: "Équipe",
+    newValue: `Équipe ${team.name} : ${added
+      .map((u) => (u.profile === "EXTERNE" ? `${displayName(u)} (${u.organization!.name}, accès jusqu’au ${u.accessExpiresAt!.toISOString().slice(0, 10)})` : displayName(u)))
+      .join(", ")} — MEMBRE`,
+  });
+  for (const u of externals) {
+    await db.notification.create({
+      data: {
+        userId: u.id,
+        level: "INFO",
+        category: "INVITATION_PROJET",
+        title: `Invitation au projet ${project.code} — ${project.name}`,
+        body: "Vous accédez aux diligences et aux pièces qui vous seront confiées dans ce projet.",
+        link: "/mes-actions",
+        dedupeKey: `invitation:${projectId}:${u.id}:${Date.now()}`,
+      },
+    });
+  }
+  revalidatePath(`/projets/${projectId}/equipe`);
+  return {
+    success: `${added.length} personne(s) ajoutée(s) depuis « ${team.name} ».${skipped.length ? ` Non ajouté(s) : ${skipped.join(", ")}.` : ""}`,
+  };
+}
+
 export async function removeMember(projectId: string, memberId: string) {
   const context = await requireEditableProject(projectId);
   if ("error" in context) return;

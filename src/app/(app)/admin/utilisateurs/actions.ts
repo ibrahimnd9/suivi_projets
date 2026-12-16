@@ -70,12 +70,13 @@ async function applyExternalRules(data: UserInput): Promise<FormState | null> {
 
 /** Un compte qui devient externe ne doit plus tenir de rôle interne. */
 async function internalRolesHeld(userId: string): Promise<string[]> {
-  const [led, sponsored, reports, validations, roles] = await Promise.all([
+  const [led, sponsored, reports, validations, roles, committees] = await Promise.all([
     db.project.count({ where: { OR: [{ leadId: userId }, { ownerId: userId }] } }),
     db.project.count({ where: { sponsorId: userId } }),
     db.user.count({ where: { managerId: userId, active: true } }),
     db.diligence.count({ where: { validatorId: userId } }),
     db.projectMember.count({ where: { userId, role: { in: ["CHEF_DE_PROJET", "RESPONSABLE"] } } }),
+    db.team.count({ where: { OR: [{ leaderId: userId }, { kind: "COMITE", members: { some: { userId } } }] } }),
   ]);
   const held: string[] = [];
   if (led) held.push(`responsable ou chef de ${led} projet(s)`);
@@ -83,6 +84,7 @@ async function internalRolesHeld(userId: string): Promise<string[]> {
   if (reports) held.push(`N+1 de ${reports} collaborateur(s)`);
   if (validations) held.push(`validateur de ${validations} diligence(s)`);
   if (roles) held.push(`chef de projet ou responsable dans ${roles} équipe(s)`);
+  if (committees) held.push(`membre d’un comité ou animateur d’une équipe (${committees})`);
   return held;
 }
 

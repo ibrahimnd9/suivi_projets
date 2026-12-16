@@ -12,7 +12,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 2 | Mise à jour autonome des diligences, contributions, validation | SF-06 bis, SF-06, SF-04 (socle) | Recetté en local et corrigé (A6 à A9), **à déployer** |
 | 3 | Comptes externes, organismes, cloisonnement | SF-02 | Développé, recetté en local, règles validées, **à déployer** |
 | 4 | Moteur de notification serveur, courriel, Teams | SF-03 | À faire |
-| 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | SF-05 développé et recetté en local ; SF-04 en cours |
+| 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | Développé, recetté en local, **à déployer** |
 | 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | À faire |
 | 7 | Recette intégrée, documentation, formation, mise en service | — | À faire |
 
@@ -23,7 +23,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | SF-01 Téléversement et gestion documentaire | P0 | Corrigé | Recette sur le serveur après reconstruction |
 | SF-02 Utilisateurs externes et partenaires | P0 | Développé, recetté en local | Recette sur le serveur ; mode d’accès depuis l’extérieur (§ 14) |
 | SF-03 Notifications, alertes et escalades | P0 | Partiel | Moteur serveur, courriel, Teams, journal d'envoi (lot 4) |
-| SF-04 Affectations multiples, équipes et comités | P0 | Partiel | Contributions pondérées livrées ; référentiel d'équipes et de comités au lot 5 |
+| SF-04 Affectations multiples, équipes et comités | P0 | Développé, recetté en local | Recette sur le serveur |
 | SF-05 Ordonnancement hiérarchique | P0 | Corrigé, recetté en local | Recette sur le serveur |
 | SF-06 / 06 bis Diligences, statuts, validation | P0 | Corrigé, recetté en local | Recette sur le serveur ; blocage des livrables requis à la soumission, lié au lot 6 |
 | SF-07 Livrables et validation documentaire | P1 | Partiel | Lot 6 |
@@ -217,6 +217,36 @@ comme membre ou observateur seulement, externe jamais validateur, alerte 14 jour
 - **Alertes** : les administrateurs et l'intéressé sont prévenus 14 jours avant la fin d'un accès
   externe.
 
+## Ce qui a été livré au lot 5
+
+**SF-05 — ordonnancement hiérarchique** : voir la correction de l'anomalie A4.
+
+**SF-04 — équipes et comités.** Le texte détaillé n'étant pas disponible, le lot suit le plan validé
+le 16/12/2026.
+
+- **Référentiel** (Administration → Équipes et comités) : nom, nature (équipe ou comité), mission,
+  animateur ou président, membres. L'animateur est toujours membre et toujours interne. On désactive
+  un groupe, on ne le supprime pas. Toute création ou modification est journalisée, membres compris.
+- **Confier une diligence à une équipe** (fiche de la diligence, responsable principal ou chef de
+  projet) : les membres actifs qui ne contribuent pas encore deviennent contributeurs et sont notifiés.
+  Deux répartitions au choix : partager le reste non attribué sans toucher aux parts existantes, ou
+  parts égales entre tous les intervenants, responsable compris. C'est le choix proposé par défaut
+  quand tout est déjà attribué. Les arrondis tombent juste (33,33 + 33,33 + 33,34). Un externe n'est
+  retenu que s'il fait partie de l'équipe du projet ; il est signalé sinon.
+- **Ajouter une équipe ou un comité au projet** (onglet Équipe) : les membres absents du projet sont
+  affectés comme « Membre ». Les personnes déjà présentes gardent leur rôle. Un externe n'est ajouté
+  que si son accès et son organisme sont valides, et il reçoit son invitation comme au lot 3.
+- **Validation collégiale** : un comité se désigne comme validateur, à la création de la diligence ou
+  depuis sa fiche, à la place d'une personne. Tout membre interne actif du comité peut valider ou
+  retourner la diligence, sauf son responsable principal. Tous sont notifiés à la soumission, et la
+  diligence apparaît dans leur « Mes actions ». Le journal indique qui a validé.
+- **Règles de cohérence** :
+  - un comité ne compte jamais d'externe ;
+  - une équipe qui en compte un ne peut pas devenir comité ;
+  - un membre de comité ou un animateur ne peut pas être converti en externe ;
+  - un comité qui valide des diligences en cours ne peut être ni désactivé ni changé en équipe ;
+  - un comité sans membre habilité, hors responsable, est refusé comme validateur et bloque la soumission.
+
 ## Preuves de test
 
 | Test | Date | Résultat |
@@ -229,6 +259,8 @@ comme membre ou observateur seulement, externe jamais validateur, alerte 14 jour
 | Recette lot 2 — reprise des statuts | 16/12/2026 | Base dans l'état d'avant le lot 2, cinq diligences historiques : migration et initialisation de production appliquées. Non démarrée → À faire, En attente → Bloquée, Réalisée → Validée ; anciens statuts désactivés et non supprimés ; un seul statut par défaut. Contributions reprises (A9), deuxième passage sans effet. |
 | Non-régression lot 2 | 16/12/2026 | Après corrections : pas de champ Statut au formulaire général, validateur = responsable refusé, part du responsable ramenée à 60 % puis contributeur à 40 % (50 % refusé), soumission refusée tant que le contributeur n'a pas fini, avancement figé pendant la validation (requête rejouée refusée côté serveur), retrait de contribution impossible après validation, diligence suspendue échue hors du compte des retards. |
 | Recette lot 3 — comptes externes | 16/12/2026 | Base locale. Organisme créé ; conversion d'un compte en externe refusée sans organisme ni date, puis avec une date passée, acceptée ensuite ; conversion d'un chef de projet refusée (« responsable ou chef de 1 projet »). Invitation comme chef de projet refusée, comme membre acceptée et notifiée. L'externe n'a que « Mes actions » et « Notifications » au menu, 2 onglets projet, sa seule diligence ; 11 pages internes et 3 onglets projet le renvoient vers « Mes actions » avec un refus journalisé ; fiche d'une autre diligence en 404, export en 403. Cycle complet sur sa diligence (démarrage, 100 %, justificatif, soumission), validée par une validatrice interne. Documents : il voit et télécharge sa pièce (200), ni la note interne ni le justificatif d'une autre diligence (403). Action interne rejouée à la main refusée. Accès échu : session ouverte coupée, connexion refusée avec message, dernier jour inclus accepté. Organisme désactivé : 5 sessions fermées, connexion refusée. Retrait de l'équipe : fiche en 404, pièce en 403. Aucune fiche de temps créée pour l'externe. |
+| Recette lot 5 — ordonnancement (SF-05, A4) | 16/12/2026 | Base locale. Reprise : « Élaboration, Phase 1, Phase 2, phase 3 bis, Phase 10 » renumérotées 10 à 50 dans l'ordre naturel, tâches « 1, 2, 11 » idem ; deuxième passage sans effet. Une phase créée se place en fin de liste (n° 6). Les boutons ↑/↓ déplacent d'un rang ; ↑ est inactif sur la première ligne et ↓ sur la dernière. Glisser « Phase 10 » avant « Phase 2 » réordonne le niveau. Une tâche lâchée sur une phase est refusée, sans aucun changement. Chaque déplacement est journalisé avec l'ordre avant et après. Numérotation affichée au planning, au Gantt et à l'export. |
+| Recette lot 5 — équipes et comités (SF-04) | 16/12/2026 | Base locale. Comité avec un externe refusé ; équipe comptant un externe changée en comité refusée ; animateur externe refusé. Équipe « Cellule SI » (2 internes, 1 externe) ajoutée au projet : 1 personne ajoutée, l'externe invité ; deuxième ajout sans effet. Diligence créée avec un comité valideur puis confiée à l'équipe à parts égales : 33,33 / 33,33 / 33,34 %, journalisé ; deuxième envoi refusé. En mode « reste » avec un responsable à 100 %, ajout à 0 % avec un message explicite. Après soumission, les deux membres habilités sont notifiés et voient la diligence dans « Mes actions ». La responsable, membre du comité, n'a pas l'action « Valider ». Un autre membre valide, et c'est son nom qui figure au journal. Désactivation du comité refusée tant que la validation est en cours. Conversion d'un membre de comité en externe refusée. |
 | T02 à T04, T06, T08 à T11 | — | À exécuter après les lots correspondants ; correspondance des numéros de test avec le cahier à vérifier pour le lot 3. |
 
 ## Points à confirmer (§ 14 du cahier)

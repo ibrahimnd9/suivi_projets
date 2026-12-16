@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { COMMITTEE_PREFIX, activeTeams, committeeLabel, committeeValidators, validatorChoiceValue } from "@/lib/teams";
 import { recordAccessDenied, requireUser, displayName } from "@/lib/auth/session";
 import { isExternal } from "@/lib/auth/permissions";
 import { isInvolved } from "@/lib/external";
@@ -25,6 +26,7 @@ import { FileField } from "@/components/file-field";
 import {
   decideDeadline,
   declareDelay,
+  assignTeam,
   deleteContribution,
   requestDeadline,
   saveContribution,
@@ -87,6 +89,8 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
       people.push({ id: extra.id, label: displayName(extra), external: extra.profile === "EXTERNE" });
     }
   }
+  const committees = roles.lead ? await activeTeams("COMITE") : [];
+  const teams = manages ? (await activeTeams()).filter((t) => t.kind === "EQUIPE") : [];
   const assignable = people.filter((p) => !diligence.contributions.some((c) => c.userId === p.id));
 
   return (
@@ -110,6 +114,7 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
           Échéance : {formatDate(diligence.dueDate)}
           {diligence.owner && ` · Responsable principal : ${displayName(diligence.owner)}`}
           {diligence.validator && ` · Validateur : ${displayName(diligence.validator)}`}
+          {diligence.validatorTeam && ` · Validation collégiale : ${committeeLabel(diligence.validatorTeam.name)}`}
         </span>
       </div>
 
@@ -283,6 +288,40 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
                 </div>
               </details>
             )}
+
+            {manages && teams.length > 0 && (
+              <details className="mt-3">
+                <summary className="cursor-pointer list-none text-sm font-semibold text-brand-700">
+                  + Confier à une équipe
+                </summary>
+                <div className="mt-3">
+                  <ActionForm action={assignTeam.bind(null, diligence.id)} submitLabel="Confier à l’équipe" resetOnSuccess>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="label">Équipe *</label>
+                        <select name="teamId" required className="input">
+                          {teams.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name} ({t.members.length} membre{t.members.length > 1 ? "s" : ""})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="label">Répartition des parts</label>
+                        <select name="mode" defaultValue={total >= 100 ? "egal" : "reste"} className="input">
+                          <option value="reste">Partager le reste non attribué ({Math.max(0, Math.round((100 - total) * 100) / 100)} %)</option>
+                          <option value="egal">Parts égales entre tous les intervenants</option>
+                        </select>
+                      </div>
+                    </div>
+                    <p className="text-xs text-zinc-500">
+                      Les membres actifs qui ne contribuent pas encore sont ajoutés. Un externe doit faire partie de l’équipe du projet.
+                    </p>
+                  </ActionForm>
+                </div>
+              </details>
+            )}
           </section>
 
           <section className="card p-6">
@@ -450,14 +489,33 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
                   : "Le responsable a qualité pour finaliser ; un validateur reste possible."}
               </p>
               <ActionForm action={setValidator.bind(null, diligence.id)} submitLabel="Enregistrer">
-                <select name="validatorId" defaultValue={diligence.validatorId ?? ""} className="input">
+                <select name="validatorId" defaultValue={validatorChoiceValue(diligence)} className="input">
                   <option value="">— Aucun validateur distinct</option>
-                  {people
-                    .filter((p) => p.id !== diligence.ownerId && !p.external)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>{p.label}</option>
-                    ))}
+                  <optgroup label="Personnes">
+                    {people
+                      .filter((p) => p.id !== diligence.ownerId && !p.external)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>{p.label}</option>
+                      ))}
+                  </optgroup>
+                  {committees.length > 0 && (
+                    <optgroup label="Comités (validation collégiale)">
+                      {committees.map((c) => (
+                        <option key={c.id} value={`${COMMITTEE_PREFIX}${c.id}`}>{committeeLabel(c.name)}</option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
+                {diligence.validatorTeam && (
+                  <p className="mt-2 text-xs text-zinc-500">
+                    Peuvent valider :{" "}
+                    {diligence.validatorTeam.members
+                      .filter((m) => committeeValidators([m], diligence.ownerId).length > 0)
+                      .map((m) => displayName(m.user))
+                      .join(", ") || "personne"}
+                    .
+                  </p>
+                )}
               </ActionForm>
             </section>
           )}

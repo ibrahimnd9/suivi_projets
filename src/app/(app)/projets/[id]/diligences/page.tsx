@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { COMMITTEE_PREFIX, activeTeams, committeeLabel, validatorChoiceValue } from "@/lib/teams";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { canEditProject, isExternal } from "@/lib/auth/permissions";
 import { involvedDiligenceWhere } from "@/lib/external";
@@ -19,6 +20,7 @@ function DiligenceFields({
   priorities,
   people,
   validators,
+  committees,
   meetings,
 }: {
   values?: {
@@ -27,6 +29,7 @@ function DiligenceFields({
     description: string | null;
     ownerId: string | null;
     validatorId: string | null;
+    validatorTeamId: string | null;
     issuedAt: Date | null;
     dueDate: Date | null;
     statusId: string;
@@ -39,6 +42,7 @@ function DiligenceFields({
   priorities: { id: string; label: string }[];
   people: { id: string; label: string }[];
   validators: { id: string; label: string }[];
+  committees: { id: string; label: string }[];
   meetings: { id: string; label: string }[];
 }) {
   return (
@@ -62,11 +66,20 @@ function DiligenceFields({
       </div>
       <div>
         <label className="label">Validateur</label>
-        <select name="validatorId" defaultValue={values?.validatorId ?? ""} className="input">
+        <select name="validatorId" defaultValue={values ? validatorChoiceValue(values) : ""} className="input">
           <option value="">— Aucun validateur distinct</option>
-          {validators.map((p) => (
-            <option key={p.id} value={p.id}>{p.label}</option>
-          ))}
+          <optgroup label="Personnes">
+            {validators.map((p) => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </optgroup>
+          {committees.length > 0 && (
+            <optgroup label="Comités (validation collégiale)">
+              {committees.map((c) => (
+                <option key={c.id} value={`${COMMITTEE_PREFIX}${c.id}`}>{c.label}</option>
+              ))}
+            </optgroup>
+          )}
         </select>
         <p className="mt-1 text-xs text-zinc-500">
           Obligatoire lorsque le responsable est un utilisateur sans qualité pour finaliser seul.
@@ -150,6 +163,7 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
   const validators = project.members
     .filter((m) => m.user.profile !== "EXTERNE")
     .map((m) => ({ id: m.userId, label: displayName(m.user) }));
+  const committees = external ? [] : (await activeTeams("COMITE")).map((t) => ({ id: t.id, label: committeeLabel(t.name) }));
   const meetingOptions = meetings.map((m) => ({ id: m.id, label: `${formatDate(m.date)} — ${m.subject}` }));
   const statusOptions = statuses.map((s) => ({ id: s.id, label: s.label }));
   const priorityOptions = priorities.map((p) => ({ id: p.id, label: p.label }));
@@ -178,7 +192,7 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
           <summary className="cursor-pointer list-none font-semibold text-brand-800">+ Ajouter une diligence</summary>
           <div className="mt-4">
             <ActionForm action={saveDiligence.bind(null, project.id, null)} submitLabel="Ajouter" resetOnSuccess>
-              <DiligenceFields statuses={statusOptions} priorities={priorityOptions} people={people} validators={validators} meetings={meetingOptions} />
+              <DiligenceFields statuses={statusOptions} priorities={priorityOptions} people={people} validators={validators} committees={committees} meetings={meetingOptions} />
             </ActionForm>
           </div>
         </details>
@@ -249,6 +263,7 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
                                 priorities={priorityOptions}
                                 people={people}
                                 validators={validators}
+                                committees={committees}
                                 meetings={meetingOptions}
                               />
                             </ActionForm>

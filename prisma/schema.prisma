@@ -48,6 +48,43 @@ model Organization {
   users User[]
 }
 
+/// Équipe de travail ou comité (SF-04)
+enum TeamKind {
+  EQUIPE
+  COMITE
+}
+
+/// Référentiel des équipes et comités : affectation groupée et validation collégiale (SF-04)
+model Team {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  kind        TeamKind @default(EQUIPE)
+  description String?
+  /// Animateur de l'équipe ou président du comité ; toujours membre
+  leaderId    String?
+  leader      User?    @relation("TeamLeader", fields: [leaderId], references: [id], onDelete: SetNull)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members              TeamMember[]
+  diligencesToValidate Diligence[] @relation("DiligenceValidatorTeam")
+
+  @@index([leaderId])
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([teamId, userId])
+  @@index([userId])
+}
+
 model User {
   id                  String    @id @default(cuid())
   email               String    @unique
@@ -114,6 +151,8 @@ model User {
   projectsOwned    Project[]  @relation("ProjectOwner")
   projectsLed      Project[]  @relation("ProjectLead")
   projectsCreated  Project[]  @relation("ProjectCreator")
+  teamsLed         Team[]       @relation("TeamLeader")
+  teamMemberships  TeamMember[]
 
   @@index([directionId])
   @@index([poleId])
@@ -702,6 +741,9 @@ model Diligence {
   /// Validateur désigné : obligatoire quand le responsable n'a pas qualité pour finaliser seul
   validatorId String?
   validator   User?     @relation("DiligenceValidator", fields: [validatorId], references: [id], onDelete: SetNull)
+  /// Validation collégiale : tout membre du comité, autre que le responsable, valide (exclusif de validatorId)
+  validatorTeamId String?
+  validatorTeam   Team?   @relation("DiligenceValidatorTeam", fields: [validatorTeamId], references: [id], onDelete: SetNull)
   /// Avancement consolidé (0-100), calculé à partir des contributions pondérées
   progress    Decimal   @default(0) @db.Decimal(5, 2)
   submittedAt DateTime?
@@ -725,6 +767,7 @@ model Diligence {
   @@index([projectId, dueDate])
   @@index([ownerId])
   @@index([validatorId])
+  @@index([validatorTeamId])
 }
 
 /// Contribution d'un intervenant à une diligence, pondérée en pourcentage.
