@@ -1,10 +1,27 @@
 import Link from "next/link";
-import { LogOut, Menu, UserRound } from "lucide-react";
+import { LogOut, Menu, Search, UserRound } from "lucide-react";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { can, isExternal, PROFILE_LABELS } from "@/lib/auth/permissions";
 import { logout } from "@/app/login/actions";
 import { SidebarNav, type NavSection } from "@/components/sidebar-nav";
 import { db } from "@/lib/db";
+
+/** Barre de recherche globale (SF-12), présente sur toutes les pages. */
+function SearchBox() {
+  return (
+    <form action="/recherche" role="search" className="relative px-4 pb-3">
+      <Search className="pointer-events-none absolute top-2.5 left-7 size-4 text-brand-200" aria-hidden />
+      <input
+        name="q"
+        type="search"
+        placeholder="Rechercher…"
+        aria-label="Recherche globale"
+        maxLength={100}
+        className="w-full rounded-lg border border-white/10 bg-white/10 py-2 pr-3 pl-9 text-sm text-white placeholder:text-brand-200 focus:bg-white/15 focus:outline-none"
+      />
+    </form>
+  );
+}
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser({ allowPendingPassword: true, allowExternal: true });
@@ -55,6 +72,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/brand/synap-suivi-logo-blanc.svg" alt="SYNAP-SUIVI" className="w-full" />
         </Link>
+        <SearchBox />
         <SidebarNav sections={sections} />
         <div className="border-t border-white/10 p-3">
           <Link href="/compte" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-brand-100 hover:bg-white/10">
@@ -84,7 +102,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <img src="/brand/synap-suivi-logo-blanc.svg" alt="SYNAP-SUIVI" className="h-7" />
             <Menu className="size-6 text-brand-100" aria-label="Menu" />
           </summary>
-          <div className="absolute inset-x-0 z-20 bg-brand-800 pb-3 shadow-lg">
+          <div className="absolute inset-x-0 z-20 bg-brand-800 pt-3 pb-3 shadow-lg">
+            <SearchBox />
             <SidebarNav sections={sections} />
             <div className="flex gap-2 px-6">
               <Link href="/compte" className="btn btn-secondary flex-1">Mon compte</Link>

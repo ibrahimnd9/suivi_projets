@@ -13,7 +13,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 3 | Comptes externes, organismes, cloisonnement | SF-02 | Développé, recetté en local, règles validées, **à déployer** |
 | 4 | Moteur de notification serveur, courriel, Teams | SF-03 | Développé, recetté en local, **à déployer** (paramètres SMTP à fournir) |
 | 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | Développé, recetté en local, **à déployer** |
-| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a (livrables), 6b (audit) et 6c (PTBA et budget) développés et recettés en local ; 6d à 6g à faire |
+| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a (livrables), 6b (audit), 6c (PTBA et budget) et 6d (recherche) développés et recettés en local ; 6e à 6g à faire |
 | 7 | Recette intégrée, documentation, formation, mise en service | — | À faire |
 
 ## État par exigence
@@ -28,10 +28,10 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | SF-06 / 06 bis Diligences, statuts, validation | P0 | Corrigé, recetté en local | Recette sur le serveur |
 | SF-07 Livrables et validation documentaire | P1 | Développé, recetté en local (6a) | Recette sur le serveur |
 | SF-08 Tableaux de bord et reporting | P1 | Partiel | Lot 6 |
-| SF-09 PTBA et articulation budgétaire | P1 | Livré (lot 6c), recette locale | Recette en production ; règle de consolidation à confirmer |
+| SF-09 PTBA et articulation budgétaire | P1 | Livré (lot 6c), recette locale | Recette en production (règle de consolidation validée le 16/12/2026) |
 | SF-10 Risques, difficultés, décisions, incidents | P1 | En place | Registre des incidents, vérification en recette |
 | SF-11 Feuilles de temps | P1 | En place | Vérification en recette |
-| SF-12 Recherche globale | P2 | Partiel | Lot 6 |
+| SF-12 Recherche globale | P2 | Livré (lot 6d), recette locale | Recette en production |
 | SF-13 Audit, historique et traçabilité | P1 | Livré (lot 6b), recette locale | Recette en production |
 | SF-14 Administration, IA, gouvernance, formation | P1 | Partiel | Découpage en sous-lots (lot 6) |
 
@@ -331,6 +331,36 @@ Le budget d'une activité ne reprenait pas celui des projets.
   ainsi que le compteur d'événements de l'accueil administrateur, excluent les consultations,
   téléchargements et exports. Ces actions restent visibles dans le journal.
 
+## Ce qui a été livré au lot 6d — recherche globale
+
+- **Barre de recherche** en haut du menu, sur toutes les pages, ordinateur et mobile. Elle mène
+  à la page « Recherche » (`/recherche`).
+- **Périmètre** :
+  - projets : code, nom et description ;
+  - diligences : titre, description et commentaire ;
+  - livrables ;
+  - documents : titre, description et nom de fichier, dernière version seulement ;
+  - risques et problèmes, avec le plan de mitigation ;
+  - réunions : sujet, lieu et compte rendu ;
+  - décisions ;
+  - activités du PTBA.
+- **Saisie tolérante** :
+  - majuscules et accents ignorés : « reunion » trouve « Réunion » ;
+  - plusieurs mots doivent tous figurer ;
+  - deux caractères au minimum ;
+  - mots trouvés surlignés et extrait du texte autour.
+- **Résultats** : regroupés par type, avec le nombre de résultats par type, 5 résultats par type
+  sur la vue générale et 50 sur la vue d'un seul type. Chaque résultat mène à la fiche ou à
+  l'onglet du projet ; un document a un bouton « Télécharger » direct.
+- **Droits** : un résultat n'apparaît que si l'utilisateur peut l'ouvrir. Les règles sont les
+  mêmes que celles des pages.
+  - Un interne voit les projets qui lui sont visibles et leur contenu.
+  - Un externe voit ses projets, ses diligences et ses documents (périmètre SF-02). Il ne voit
+    ni risques, ni réunions, ni livrables, ni PTBA, même en forçant le type dans l'adresse.
+- **Déploiement** : la migration active l'extension PostgreSQL `unaccent`. Elle est fournie avec
+  l'image `postgres:17-alpine` et peut être installée par le propriétaire de la base, sans
+  super-utilisateur.
+
 ## Ce qui a été livré au lot 4
 
 Le lot suit le plan validé le 16/12/2026, avec l'option A pour Teams : une publication dans des
@@ -423,6 +453,7 @@ le 16/12/2026.
 | Recette lot 6a — livrables (SF-07) | 16/12/2026 | Base locale. Aucun champ Statut au formulaire ; validateur égal au responsable refusé. La responsable, simple membre, soumet sans document : refus explicite. Elle dépose v1 (le livrable passe « En cours ») puis v2, chaînée à v1. La diligence liée affiche le livrable attendu et refuse la soumission tant qu'il n'est pas validé. Après soumission, le validateur est notifié ; la responsable n'a plus d'action. Champs verrouillés, suppression masquée, document absent des versions proposées dans l'onglet Documents. Formulaire falsifié (autre document, autre validateur) refusé par le serveur. Un membre non validateur ne voit aucune action. Retour « À corriger » motivé, notifié ; v3 déposée puis nouvelle soumission et validation, la validatrice étant enregistrée. Blocage de la diligence levé et son responsable prévenu. Réouverture motivée par le chef de projet, qui efface la validation. Comité valideur : la responsable, membre du comité, n'a pas l'action « Valider » ; un autre membre l'a. Analyse : alerte de retard (responsable et chef de projet), relance des membres du comité à 11 jours et escalade au chef de projet. Journal complet par acteur. |
 | Recette lot 6b — audit (SF-13) | 16/12/2026 | Base locale. Un chef de projet ouvre la fiche, deux onglets en navigation interne et une diligence, puis revient sur deux pages : 4 consultations, sans doublon. Deux téléchargements successifs donnent 1 ligne (projet, fichier, version). Export du portefeuille : 1 ligne « 1 ligne(s) » ; jeu inconnu en 404 non tracé. Export du journal par un chef de projet : 403, refus journalisé ; export par un externe : 403, refus journalisé. Journal administrateur : consultations masquées par défaut, visibles avec la case ; filtre « Projet » puis clic sur l'objet : historique complet du projet (7 lignes) ; export CSV identique (7 lignes, date, heure et IP), tracé avec ses filtres. En base : modification, changement d'auteur, suppression d'une ligne récente et vidage refusés ; anonymisation de l'auteur acceptée ; ligne de 11 ans supprimable. Purge au premier cycle du moteur : la ligne de 11 ans est supprimée, celle de 9 ans conservée, la purge est tracée. |
 | Recette lot 6c — PTBA (SF-09) | 16/12/2026 | Base locale. Exercice 2026 et deux activités créés : A1, prévu 6 M, avec 500 000 engagés et 200 000 payés hors projets ; A2, prévu 1 M. Projet à 5 M de budget révisé, 1 M engagé et 2 M réalisés. Le chef de projet, sans droit PTBA, rattache son projet à A1 pour 60 % depuis l'onglet Budget. A2 à 50 % est refusé (« il reste 40 % »), A2 à 40 % est accepté. A1 consolidé : 1,1 M engagé, 1,4 M consommé, solde 3,5 M, 3 M de budget imputé ; l'écart au prévu est signalé. Depuis la fiche activité, 70 % est refusé et 50 % accepté. Une simple membre ne voit aucune action, et sa requête rejouée est refusée par le serveur sans effet. Une modification de l'activité par l'administrateur apparaît enfin dans l'historique, avant et après. L'avancement d'une tâche porté à 100 % fait passer le projet à 5,56 %, et les deux activités aussi. Un exercice clos masque tout formulaire. L'export du PTBA consolidé est conforme ; A2 y apparaît en dépassement (solde −200 000). |
+| Recette lot 6d — recherche (SF-12) | 16/12/2026 | Base locale, avec un projet confidentiel hors du périmètre du chef de projet. Recherche lancée depuis la barre du menu : « reunion » trouve la réunion et la décision « Réunion… », surlignées. « pilotage budget » ne trouve que la réunion qui contient les deux mots ; « PRESTATAIRE retard » trouve le risque. « rapport » donne 3 résultats, dont la dernière version du document seulement, avec un bouton Télécharger. « modernisation » trouve l'activité PTBA. Le projet confidentiel et sa réunion restent invisibles pour le chef de projet et visibles pour l'administrateur. Une requête piégée en SQL ne renvoie aucun résultat, sans erreur ; « a » et « %_ » sont refusés (2 caractères au minimum). Pour l'externe : sa diligence et son document seulement ; ni la diligence interne, ni les réunions, ni les risques, même avec le type forcé dans l'adresse ; le lien projet mène à l'onglet Diligences. |
 | T02 à T04, T06, T08 à T11 | — | À exécuter après les lots correspondants ; correspondance des numéros de test avec le cahier à vérifier pour le lot 3. |
 
 ## Points à confirmer (§ 14 du cahier)
