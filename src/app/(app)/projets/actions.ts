@@ -56,6 +56,10 @@ const projectSchema = z
       .string()
       .optional()
       .transform((v) => v === "on"),
+    confidential: z
+      .string()
+      .optional()
+      .transform((v) => v === "on"),
     strategicAxisId: optionalId,
     strategicObjective: optionalText,
     ptbaReference: optionalText,
@@ -88,6 +92,7 @@ const FIELD_LABELS = {
   endDateActual: "Date de fin réelle",
   progress: "Avancement (%)",
   strategic: "Projet stratégique",
+  confidential: "Projet confidentiel",
   strategicAxis: "Axe stratégique",
   strategicObjective: "Objectif stratégique",
   ptbaReference: "Lien avec le PTBA",
@@ -116,6 +121,7 @@ type ProjectWithRefs = {
   endDateActual: Date | null;
   progress: unknown;
   strategic: boolean;
+  confidential: boolean;
   strategicAxis: { label: string } | null;
   strategicObjective: string | null;
   ptbaReference: string | null;
@@ -148,6 +154,7 @@ function auditView(p: ProjectWithRefs) {
     endDateActual: asDate(p.endDateActual),
     progress: String(p.progress),
     strategic: p.strategic ? "Oui" : "Non",
+    confidential: p.confidential ? "Oui" : "Non",
     strategicAxis: p.strategicAxis?.label ?? null,
     strategicObjective: p.strategicObjective,
     ptbaReference: p.ptbaReference,

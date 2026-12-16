@@ -51,6 +51,7 @@ export default async function ProjectInformationPage({ params }: PageProps<"/pro
           endDateActual: asInputDate(project.endDateActual),
           progress: String(project.progress),
           strategic: project.strategic,
+          confidential: project.confidential,
           strategicAxisId: project.strategicAxisId,
           strategicObjective: project.strategicObjective,
           ptbaReference: project.ptbaReference,

@@ -75,6 +75,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (can(user.profile, "admin.audit")) admin.items.push({ href: "/admin/journal", label: "Journal", icon: "audit" });
   if (can(user.profile, "admin.audit") || can(user.profile, "admin.users"))
     admin.items.push({ href: "/admin/droits", label: "Matrice des droits", icon: "rights" });
+  if (can(user.profile, "admin.referentiels")) admin.items.push({ href: "/admin/ia", label: "Assistant IA", icon: "ai" });
   if (can(user.profile, "admin.referentiels")) admin.items.push({ href: "/admin/supervision", label: "Santé de la plateforme", icon: "health" });
   if (admin.items.length) sections.push(admin);
 

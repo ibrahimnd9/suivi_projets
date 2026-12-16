@@ -395,6 +395,8 @@ model Project {
 
   // Volet stratégique
   strategic          Boolean  @default(false)
+  /// Projet confidentiel : jamais transmis à l'assistant IA (SF-14)
+  confidential       Boolean  @default(false)
   strategicAxisId    String?
   strategicAxis      RefItem? @relation("ProjectAxis", fields: [strategicAxisId], references: [id], onDelete: SetNull)
   strategicObjective String?

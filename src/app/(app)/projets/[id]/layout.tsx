@@ -7,6 +7,7 @@ import { EXTERNAL_PROJECT_TABS } from "@/lib/external";
 import { getVisibleProject, PROJECT_TABS, PROJECT_TABS_SOON } from "@/lib/projects";
 import { Badge, ProgressBar, RefBadge, formatDate } from "@/components/ui";
 import { ProjectTabs } from "./tabs";
+import { getAiSettings } from "@/lib/ai/settings";
 
 export async function generateMetadata({ params }: LayoutProps<"/projets/[id]">) {
   const { id } = await params;
@@ -25,6 +26,8 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
     ? PROJECT_TABS.filter((t) => (EXTERNAL_PROJECT_TABS as readonly string[]).includes(t.slug))
     : [...PROJECT_TABS];
 
+  const ai = external ? null : await getAiSettings();
+  const showAssistant = !!ai?.enabled && ai.useCases.includes("synthese-projet") && canEditProject(user, project) && !project.confidential;
   const late = !!project.endDatePlanned && project.endDatePlanned < new Date() && !project.endDateActual;
 
   return (
@@ -38,6 +41,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
               <RefBadge item={project.status} />
               {project.priority && <RefBadge item={project.priority} />}
               {project.strategic && <Badge tone="brand">Stratégique</Badge>}
+              {project.confidential && !external && <Badge tone="amber">Confidentiel</Badge>}
               {late && <Badge tone="red">En retard</Badge>}
               <span className="text-sm text-zinc-500">
                 {project.direction?.name ?? "Direction non renseignée"}
@@ -51,6 +55,11 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
               {formatDate(project.startDate)} → {formatDate(project.endDatePlanned)}
             </p>
             {!canEditProject(user, project) && <p className="text-xs text-zinc-400">Consultation seule</p>}
+            {showAssistant && (
+              <Link href={`/projets/${project.id}/assistant`} className="inline-block text-sm text-brand-700 hover:underline">
+                Assistant IA : préparer une synthèse
+              </Link>
+            )}
           </div>
         </div>
 

@@ -13,7 +13,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 3 | Comptes externes, organismes, cloisonnement | SF-02 | Développé, recetté en local, règles validées, **à déployer** |
 | 4 | Moteur de notification serveur, courriel, Teams | SF-03 | Développé, recetté en local, **à déployer** (paramètres SMTP à fournir) |
 | 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | Développé, recetté en local, **à déployer** |
-| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a à 6f (livrables, audit, PTBA et budget, recherche, tableaux de bord, incidents et temps) développés et recettés en local ; 6g à cadrer |
+| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a à 6g (livrables, audit, PTBA et budget, recherche, tableaux de bord, incidents et temps, administration, formation et IA) développés et recettés en local |
 | 7 | Recette intégrée, documentation, formation, mise en service | — | À faire |
 
 ## État par exigence
@@ -33,7 +33,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | SF-11 Feuilles de temps | P1 | Vérifié et corrigé (lot 6f), recette locale | Recette en production |
 | SF-12 Recherche globale | P2 | Livré (lot 6d), recette locale | Recette en production |
 | SF-13 Audit, historique et traçabilité | P1 | Livré (lot 6b), recette locale | Recette en production |
-| SF-14 Administration, IA, gouvernance, formation | P1 | Partiel | Découpage en sous-lots (lot 6) |
+| SF-14 Administration, IA, gouvernance, formation | P1 | Livré (lot 6g), recette locale ; IA sans fournisseur | Choix du service d’IA par la direction, puis branchement |
 
 ## Anomalies diagnostiquées
 
@@ -226,7 +226,7 @@ Le lot 6 est découpé en sous-lots, validés le 16/12/2026 :
 - 6d : recherche ;
 - 6e : tableaux de bord ;
 - 6f : risques et temps ;
-- 6g : administration et IA, à cadrer.
+- 6g : administration, formation et IA, cadré le 16/12/2026 (IA : module désactivé, fournisseur à choisir).
 
 La règle de verrouillage a été validée le même jour.
 
@@ -429,6 +429,80 @@ Le budget d'une activité ne reprenait pas celui des projets.
     notification « Fiche de temps validée » ou « Fiche de temps rejetée », avec le motif du
     rejet et un lien vers la semaine.
 
+## Ce qui a été livré au lot 6g — administration, formation et IA
+
+Cadrage validé le 16/12/2026 : matrice des droits en lecture seule, charte d'utilisation,
+guides intégrés, et pour l'IA un module désactivé et indépendant du fournisseur (option C),
+avec garde-fous. Le choix du service d'IA reste à la direction.
+
+- **Gouvernance des accès** (Administration) :
+  - **Matrice des droits** : droits transversaux par profil et règles d'accès aux projets,
+    tirés des règles appliquées par la plateforme ; export Excel. Ouverte aux profils qui
+    consultent le journal ou gèrent les comptes. La consultation est tracée.
+  - **Revue des accès** :
+    - comptes sans connexion depuis 30 à 365 jours (90 par défaut) ;
+    - externes échus encore actifs, fins d'accès sous 30 jours ;
+    - comptes sans N+1, comptes verrouillés, administrateurs ;
+    - désactivation en lot, avec un motif repris dans le journal et les sessions fermées. On
+      ne peut désactiver ni son propre compte, ni le dernier administrateur actif ;
+    - export Excel.
+  - **Charte d'utilisation** :
+    - versions numérotées, non modifiables une fois publiées ;
+    - tant que la dernière version n'est pas acceptée, toute page renvoie vers la charte, pour
+      les internes comme pour les externes ;
+    - chaque publication et chaque acceptation sont tracées ;
+    - suivi des comptes actifs qui n'ont pas encore accepté.
+    Sans charte publiée, rien n'est demandé. Limite : les téléchargements directs par lien
+    (documents, exports) ne sont pas bloqués avant l'acceptation.
+  - **Santé de la plateforme** :
+    - base de données (taille, dernière migration), stockage, courriel SMTP, adresse publique ;
+    - moteur d'alertes (dernière analyse), envois en attente ou en échec ;
+    - journal et dernière purge ;
+    - sessions, échecs de connexion, refus d'accès ;
+    - charte.
+    Chaque ligne est notée OK, À surveiller ou Anomalie, avec l'action à mener. Les
+    sauvegardes relèvent de l'hébergement et n'y figurent pas.
+- **Formation** :
+  - « Aide et formation » propose sept guides pas à pas :
+    - premiers pas ;
+    - diligences et temps ;
+    - pilotage de projet ;
+    - validation ;
+    - suivi du portefeuille ;
+    - administration ;
+    - partenaire.
+  - les guides sont recommandés selon le profil et les rôles réellement tenus ;
+  - le guide d'administration est réservé aux administrateurs, les externes ne voient que le
+    leur ;
+  - un bouton « ? » sur chaque écran ouvre la section utile ;
+  - une page « Nouveautés » est filtrée selon le public.
+- **Assistant IA** (Administration → Assistant IA) :
+  - **Réglages** :
+    - désactivé par défaut ;
+    - un usage pour l'instant : synthèse de la situation d'un projet ;
+    - fournisseur « Aucun » tant que la direction n'a pas choisi ; brancher un service en
+      ligne ou interne revient à ajouter un fournisseur dans `src/lib/ai/providers.ts`.
+  - **Garde-fous** :
+    - **Projets confidentiels** : un projet peut être marqué confidentiel dans son onglet
+      Informations ; il n'est alors jamais transmis.
+    - **Données envoyées** :
+      - seulement une liste fermée de champs : statut, avancement, dates, budget consolidé,
+        jalons ;
+      - les effectifs des diligences et livrables, avec les diligences en retard ;
+      - les risques et incidents ouverts, les décisions récentes.
+    - **Personnes** : désignées par leur rôle sur le projet. Les noms, courriels et numéros
+      présents dans les textes sont remplacés. Le remplacement des noms de famille est
+      volontairement large : un nom qui est aussi un mot courant est masqué partout.
+    - **Ce qui n'est jamais envoyé** : documents, commentaires, motifs, fiches de temps,
+      descriptions détaillées.
+    - **Accès** : réservé aux responsables du projet.
+    - **Ce que fait l'IA** : elle propose ; rien n'est enregistré automatiquement.
+  - **Traçabilité** : chaque usage est tracé (qui, quel projet, quel usage, volume,
+    fournisseur), jamais le contenu.
+  - **Aperçu** : un aperçu, projet par projet, montre aux administrateurs exactement ce qui
+    sortirait, sans rien envoyer. Activé sans fournisseur, l'assistant montre au chef de
+    projet ces mêmes données et indique que rien n'est envoyé.
+
 ## Ce qui a été livré au lot 4
 
 Le lot suit le plan validé le 16/12/2026, avec l'option A pour Teams : une publication dans des
@@ -524,6 +598,7 @@ le 16/12/2026.
 | Recette lot 6d — recherche (SF-12) | 16/12/2026 | Base locale, avec un projet confidentiel hors du périmètre du chef de projet. Recherche lancée depuis la barre du menu : « reunion » trouve la réunion et la décision « Réunion… », surlignées. « pilotage budget » ne trouve que la réunion qui contient les deux mots ; « PRESTATAIRE retard » trouve le risque. « rapport » donne 3 résultats, dont la dernière version du document seulement, avec un bouton Télécharger. « modernisation » trouve l'activité PTBA. Le projet confidentiel et sa réunion restent invisibles pour le chef de projet et visibles pour l'administrateur. Une requête piégée en SQL ne renvoie aucun résultat, sans erreur ; « a » et « %_ » sont refusés (2 caractères au minimum). Pour l'externe : sa diligence et son document seulement ; ni la diligence interne, ni les réunions, ni les risques, même avec le type forcé dans l'adresse ; le lien projet mène à l'onglet Diligences. |
 | Recette lot 6e — tableaux de bord (SF-08) | 16/12/2026 | Base locale. Une seconde direction est créée, avec un projet confidentiel portant une diligence en retard de 20 jours et 7 h de temps saisi. Chef de projet : 8 diligences ouvertes, 1 en retard (16 j, escaladée à la direction), 1 validation escaladée (11 j d'attente) ; livrables : 1 attendu en retard (6 j), 1 à valider ; liste des retards dans l'ordre de gravité. Rien du projet confidentiel, pas de filtre de direction, 3 h de temps seulement (ni les 7 h confidentielles, ni le hors-projet d'un autre). Direction forcée dans l'adresse : export vide, page inchangée. Administrateur : 2 escalades direction, 4 retards, 12 h dont 2 h hors projet. Filtre DSI : seul le projet confidentiel reste, à l'écran comme dans l'export. Les deux exports sont conformes aux chiffres affichés. |
 | Recette lot 6f — incidents et temps (SF-10, SF-11) | 16/12/2026 | Base locale. Une responsable sans droit de modification déclare un incident critique lié à un risque : pas de choix du responsable, date future refusée, chef de projet notifié « Incident critique », risque passé à « Avéré ». Le chef affecte un responsable de traitement, qui est notifié, et rattache une diligence corrective (badge visible sur sa fiche). Le responsable de traitement ne voit que les champs d'analyse, prend en charge, ne peut pas résoudre sans solution, puis résout ; la déclarante est notifiée. Clôture forgée par le responsable de traitement : refusée, tracée, statut inchangé. Le chef clôt ; réouverture sans motif refusée, avec motif acceptée et notifiée. Recherche, export et tableau de bord conformes. Compte externe renvoyé hors de l'onglet. Temps : seuls « Hors projet » et les projets de la personne sont proposés ; 3 h saisies ; saisie forgée sur le projet confidentiel refusée, tracée, rien d'enregistré. Soumission, rejet sans motif refusé, rejet avec motif notifié à la personne avec le motif, nouvelle soumission, validation notifiée, ligne présente dans l'export des temps. |
+| Recette lot 6g — administration, formation, IA (SF-14) | 16/12/2026 | Base locale, avec un compte dormant (dernière connexion il y a 150 jours). Matrice : affichage et export conformes à la matrice du code ; ouverte à la Direction Générale, refusée à un utilisateur (export : 403, refus tracé). Revue des accès : le compte dormant est listé ; validation sans case cochée refusée ; désactivation avec motif tracée « Désactivé — Revue T4 2026 » ; export de 6 lignes. Santé : base, SMTP non configuré (À surveiller), moteur d'alertes, sécurité. Charte : texte trop court refusé ; version 1 publiée ; administrateur, utilisatrice et partenaire renvoyés vers la charte depuis n'importe quelle page jusqu'à l'acceptation, puis ramenés à leur accueil ; suivi « 4 comptes actifs sur 9 » ; version 2 publiée, nouvelle acceptation exigée. Aide : guides recommandés selon les rôles (chef de projet, valideur, direction, administrateur) ; « ? » sur les incidents ouvre la section Risques et incidents, sur la fiche de temps la section Temps ; guide d'administration en 404 pour un chef de projet ; le partenaire ne voit que son guide (les autres en 404) et les nouveautés qui le concernent. IA : désactivée au départ, ni lien ni accès forcé ; aperçu de REC-L2 sans aucun nom, courriel ni numéro (décision de test « Arbitrage porté par [Chef de projet] avec [Membre de l'équipe] — contact [courriel] / [numéro] ») ; projet marqué confidentiel par son formulaire (tracé) puis exclu de l'aperçu ; après activation, le chef de projet obtient l'aperçu avec « rien n'a été envoyé » ; une utilisatrice sans droit de modification est refusée ; chaque aperçu est tracé sans son contenu. |
 | T02 à T04, T06, T08 à T11 | — | À exécuter après les lots correspondants ; correspondance des numéros de test avec le cahier à vérifier pour le lot 3. |
 
 ## Points à confirmer (§ 14 du cahier)
