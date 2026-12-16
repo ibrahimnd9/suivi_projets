@@ -20,6 +20,8 @@ export type UserFormValues = {
   poleId: string | null;
   managerId: string | null;
   weeklyCapacityHours: string;
+  organizationId: string | null;
+  accessExpiresAt: string | null;
 };
 
 export function UserForm({
@@ -29,6 +31,7 @@ export function UserForm({
   directions,
   poles,
   managers,
+  organizations,
   submitLabel,
   resetOnSuccess = false,
 }: {
@@ -38,11 +41,14 @@ export function UserForm({
   directions: Option[];
   poles: PoleOption[];
   managers: Option[];
+  organizations: Option[];
   submitLabel: string;
   resetOnSuccess?: boolean;
 }) {
   const { state, action: formAction, onSubmit, pending } = useFormAction(action);
   const [directionId, setDirectionId] = useState(values?.directionId ?? "");
+  const [profile, setProfile] = useState(values?.profile ?? "UTILISATEUR");
+  const external = profile === "EXTERNE";
   const visiblePoles = poles.filter((p) => !directionId || p.directionId === directionId);
 
   return (
@@ -65,13 +71,43 @@ export function UserForm({
         </div>
         <div>
           <label className="label" htmlFor="profile">Profil *</label>
-          <select className="input" id="profile" name="profile" defaultValue={values?.profile ?? "UTILISATEUR"}>
+          <select className="input" id="profile" name="profile" value={profile} onChange={(e) => setProfile(e.target.value)}>
             {profiles.map((p) => (
               <option key={p.value} value={p.value}>{p.label}</option>
             ))}
           </select>
           <FieldError state={state} name="profile" />
         </div>
+        {external && (
+          <div className="grid gap-4 rounded-lg bg-amber-50 p-4 sm:col-span-2 sm:grid-cols-2">
+            <p className="text-sm text-amber-900 sm:col-span-2">
+              Un utilisateur externe n’accède qu’aux projets où il est invité, et seulement aux diligences et aux pièces
+              qui lui sont confiées. Son accès prend fin automatiquement à la date indiquée.
+            </p>
+            <div>
+              <label className="label" htmlFor="organizationId">Organisme *</label>
+              <select className="input" id="organizationId" name="organizationId" defaultValue={values?.organizationId ?? ""} required>
+                <option value="">Choisir…</option>
+                {organizations.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
+              <FieldError state={state} name="organizationId" />
+            </div>
+            <div>
+              <label className="label" htmlFor="accessExpiresAt">Fin d’accès (incluse) *</label>
+              <input
+                className="input"
+                id="accessExpiresAt"
+                name="accessExpiresAt"
+                type="date"
+                defaultValue={values?.accessExpiresAt ?? ""}
+                required
+              />
+              <FieldError state={state} name="accessExpiresAt" />
+            </div>
+          </div>
+        )}
         <div>
           <label className="label" htmlFor="jobTitle">Fonction</label>
           <input className="input" id="jobTitle" name="jobTitle" defaultValue={values?.jobTitle ?? ""} />
@@ -80,7 +116,7 @@ export function UserForm({
           <label className="label" htmlFor="phone">Téléphone</label>
           <input className="input" id="phone" name="phone" defaultValue={values?.phone ?? ""} />
         </div>
-        <div>
+        <div className={external ? "hidden" : undefined}>
           <label className="label" htmlFor="directionId">Direction</label>
           <select
             className="input"
@@ -95,7 +131,7 @@ export function UserForm({
             ))}
           </select>
         </div>
-        <div>
+        <div className={external ? "hidden" : undefined}>
           <label className="label" htmlFor="poleId">Pôle</label>
           <select className="input" id="poleId" name="poleId" defaultValue={values?.poleId ?? ""} key={directionId}>
             <option value="">—</option>
@@ -105,7 +141,7 @@ export function UserForm({
           </select>
           <FieldError state={state} name="poleId" />
         </div>
-        <div>
+        <div className={external ? "hidden" : undefined}>
           <label className="label" htmlFor="managerId">Supérieur hiérarchique (N+1)</label>
           <select className="input" id="managerId" name="managerId" defaultValue={values?.managerId ?? ""}>
             <option value="">—</option>
@@ -116,7 +152,7 @@ export function UserForm({
           <p className="mt-1 text-xs text-zinc-500">Valide les fiches de temps de l’utilisateur.</p>
           <FieldError state={state} name="managerId" />
         </div>
-        <div>
+        <div className={external ? "hidden" : undefined}>
           <label className="label" htmlFor="weeklyCapacityHours">Capacité hebdomadaire (heures)</label>
           <input
             className="input"

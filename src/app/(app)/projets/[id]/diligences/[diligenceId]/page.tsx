@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { requireUser, displayName } from "@/lib/auth/session";
+import { recordAccessDenied, requireUser, displayName } from "@/lib/auth/session";
+import { isExternal } from "@/lib/auth/permissions";
+import { isInvolved } from "@/lib/external";
 import { getVisibleProject } from "@/lib/projects";
 import {
   availableTransitions,
@@ -42,13 +44,18 @@ export async function generateMetadata({ params }: PageProps<"/projets/[id]/dili
 }
 
 export default async function DiligencePage({ params }: PageProps<"/projets/[id]/diligences/[diligenceId]">) {
-  const user = await requireUser();
+  const user = await requireUser({ allowExternal: true });
   const { id, diligenceId } = await params;
   const project = await getVisibleProject(id, user);
   if (!project) notFound();
 
   const diligence = await db.diligence.findUnique({ where: { id: diligenceId }, include: diligenceInclude });
   if (!diligence || diligence.projectId !== id) notFound();
+  // Un externe n'ouvre que les diligences où il intervient (SF-02).
+  if (isExternal(user) && !isInvolved(user.id, diligence)) {
+    await recordAccessDenied(user, "Diligence hors du périmètre de l’utilisateur externe");
+    notFound();
+  }
 
   const roles = diligenceRoles(user, diligence, project);
   const editable = canUpdateDiligence(user, diligence, project);
@@ -70,9 +77,15 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
     take: 15,
   });
 
-  const people = project.members.map((m) => ({ id: m.userId, label: displayName(m.user) }));
+  const people = project.members.map((m) => ({
+    id: m.userId,
+    label: m.user.profile === "EXTERNE" ? `${displayName(m.user)} (externe)` : displayName(m.user),
+    external: m.user.profile === "EXTERNE",
+  }));
   for (const extra of [project.lead, project.owner, diligence.owner]) {
-    if (extra && !people.some((p) => p.id === extra.id)) people.push({ id: extra.id, label: displayName(extra) });
+    if (extra && !people.some((p) => p.id === extra.id)) {
+      people.push({ id: extra.id, label: displayName(extra), external: extra.profile === "EXTERNE" });
+    }
   }
   const assignable = people.filter((p) => !diligence.contributions.some((c) => c.userId === p.id));
 
@@ -440,7 +453,7 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
                 <select name="validatorId" defaultValue={diligence.validatorId ?? ""} className="input">
                   <option value="">— Aucun validateur distinct</option>
                   {people
-                    .filter((p) => p.id !== diligence.ownerId)
+                    .filter((p) => p.id !== diligence.ownerId && !p.external)
                     .map((p) => (
                       <option key={p.id} value={p.id}>{p.label}</option>
                     ))}

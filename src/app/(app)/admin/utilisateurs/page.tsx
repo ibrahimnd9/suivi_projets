@@ -3,8 +3,8 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/session";
-import { PROFILE_LABELS } from "@/lib/auth/permissions";
-import { Badge, EmptyState, PageHeader, formatDateTime } from "@/components/ui";
+import { accessExpired, PROFILE_LABELS } from "@/lib/auth/permissions";
+import { Badge, EmptyState, PageHeader, formatDate, formatDateTime } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import { Profile } from "@/generated/prisma/enums";
 
@@ -19,6 +19,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/util
   const profile = str(sp.profil);
   const directionId = str(sp.direction);
   const statut = str(sp.statut) || "actifs";
+  const organizationId = str(sp.organisme);
 
   const where: Prisma.UserWhereInput = {
     ...(q && {
@@ -31,6 +32,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/util
     }),
     ...(profile in Profile && { profile: profile as Profile }),
     ...(directionId && { directionId }),
+    ...(organizationId && { organizationId }),
     ...(statut === "actifs" && { active: true }),
     ...(statut === "inactifs" && { active: false }),
   };
@@ -38,7 +40,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/util
   const [users, directions] = await Promise.all([
     db.user.findMany({
       where,
-      include: { direction: true, pole: true, manager: true },
+      include: { direction: true, pole: true, manager: true, organization: true },
       orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
     }),
     db.direction.findMany({ orderBy: { name: "asc" } }),
@@ -87,7 +89,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/util
               <tr>
                 <th>Nom</th>
                 <th>Profil</th>
-                <th>Direction / Pôle</th>
+                <th>Direction / Pôle ou organisme</th>
                 <th>N+1</th>
                 <th>Dernière connexion</th>
                 <th>Statut</th>
@@ -102,10 +104,25 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/util
                     </Link>
                     <p className="text-xs text-zinc-500">{u.email}{u.jobTitle ? ` · ${u.jobTitle}` : ""}</p>
                   </td>
-                  <td><Badge tone={u.profile === "ADMIN" ? "brand" : "zinc"}>{PROFILE_LABELS[u.profile]}</Badge></td>
                   <td>
-                    {u.direction?.name ?? "—"}
-                    {u.pole && <p className="text-xs text-zinc-500">{u.pole.name}</p>}
+                    <Badge tone={u.profile === "ADMIN" ? "brand" : u.profile === "EXTERNE" ? "amber" : "zinc"}>
+                      {PROFILE_LABELS[u.profile]}
+                    </Badge>
+                  </td>
+                  <td>
+                    {u.profile === "EXTERNE" ? (
+                      <>
+                        {u.organization?.name ?? "—"}
+                        <p className={`text-xs ${accessExpired(u) ? "font-semibold text-red-600" : "text-zinc-500"}`}>
+                          {accessExpired(u) ? "Accès échu le" : "Accès jusqu’au"} {formatDate(u.accessExpiresAt)}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        {u.direction?.name ?? "—"}
+                        {u.pole && <p className="text-xs text-zinc-500">{u.pole.name}</p>}
+                      </>
+                    )}
                   </td>
                   <td>{u.manager ? `${u.manager.firstName} ${u.manager.lastName}` : "—"}</td>
                   <td className="whitespace-nowrap">{formatDateTime(u.lastLoginAt)}</td>

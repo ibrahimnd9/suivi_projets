@@ -18,7 +18,7 @@ Stack : Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Prisma 7 · P
 | Phase 2 — 2.2 | PTBA : exercices annuels, activités (trimestres, budget par nature), portefeuille filtrable | ✅ |
 | Phase 2 — 2.3 à 2.6 | Liaison PTBA ↔ projets, KPI harmonisés, évaluations, tableau de bord DG/DGA | en cours |
 | 7. Modules complémentaires | Livrables, documents (GED), réunions et décisions, RACI, calendrier, import CSV | ✅ |
-| Mise à jour v2.1 | Stabilisation avant mise en service — lots 1 et 2 livrés, suivi dans [MISE-A-JOUR-V2.md](MISE-A-JOUR-V2.md) | en cours |
+| Mise à jour v2.1 | Stabilisation avant mise en service — lots 1 à 3 livrés, suivi dans [MISE-A-JOUR-V2.md](MISE-A-JOUR-V2.md) | en cours |
 
 ## Lancer en développement (Windows)
 

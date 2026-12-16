@@ -65,7 +65,7 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
       include: { objective: { include: { axis: true } } },
     }),
     db.direction.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    db.user.findMany({ where: { active: true }, orderBy: [{ lastName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
+    db.user.findMany({ where: { active: true, profile: { not: "EXTERNE" } }, orderBy: [{ lastName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
     db.refItem.findMany({ where: { kind: "PRIORITY", active: true }, orderBy: { sortOrder: "asc" } }),
     db.project.findMany({ orderBy: { code: "asc" }, select: { id: true, code: true, name: true } }),
     db.strategicPlan.findMany({ orderBy: { startYear: "desc" } }),

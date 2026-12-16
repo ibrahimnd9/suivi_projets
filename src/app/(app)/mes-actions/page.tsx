@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
+import { isExternal } from "@/lib/auth/permissions";
 import { isLate, milestoneState } from "@/lib/planning";
 import { isLate as isDiligenceOverdue } from "@/lib/diligences";
 import { maybeRunAlertScan, NOTIFICATION_TONES } from "@/lib/alerts";
@@ -11,8 +12,11 @@ import { Badge, EmptyState, PageHeader, ProgressBar, RefBadge, formatDate } from
 
 export const metadata: Metadata = { title: "Mes actions" };
 
-export default async function MyActionsPage() {
-  const user = await requireUser();
+export default async function MyActionsPage({ searchParams }: PageProps<"/mes-actions">) {
+  // Page d'accueil des utilisateurs externes : leurs diligences et leurs alertes, rien d'autre.
+  const user = await requireUser({ allowExternal: true });
+  const external = isExternal(user);
+  const { refus } = await searchParams;
   const now = new Date();
   await maybeRunAlertScan(now);
 
@@ -26,7 +30,11 @@ export default async function MyActionsPage() {
       orderBy: [{ endDate: "asc" }],
     }),
     db.diligence.findMany({
-      where: { OR: [{ ownerId: user.id }, { contributions: { some: { userId: user.id } } }, { validatorId: user.id }] },
+      where: {
+        OR: [{ ownerId: user.id }, { contributions: { some: { userId: user.id } } }, { validatorId: user.id }],
+        // Un externe retiré de l'équipe d'un projet n'en voit plus les diligences.
+        ...(external ? { project: { members: { some: { userId: user.id } } } } : {}),
+      },
       include: {
         project: { select: { id: true, code: true } },
         status: true,
@@ -58,21 +66,40 @@ export default async function MyActionsPage() {
 
   const openTasks = tasks.filter((t) => (t.status?.meta as { done?: boolean } | null)?.done !== true && Number(t.progress) < 100);
   const openDiligences = diligences.filter((d) => (d.status.meta as { done?: boolean } | null)?.done !== true);
-  const sheet = await getOrCreateTimesheet(user.id, weekStartOf(now));
-  const sheetTotal = totalHours(sheet.entries);
+  // Pas de fiche de temps pour un externe : elle serait créée à la première visite.
+  const sheet = external ? null : await getOrCreateTimesheet(user.id, weekStartOf(now));
+  const sheetTotal = sheet ? totalHours(sheet.entries) : 0;
+  const lateDiligences = openDiligences.filter((d) => isDiligenceOverdue(d, now)).length;
+  const urgent = notifications.filter((n) => n.level === "CRITIQUE").length;
+
+  const cards: [string, number, number, string][] = external
+    ? [
+        ["Mes diligences", openDiligences.length, lateDiligences, "en retard"],
+        ["Alertes non lues", notifications.length, urgent, "critique(s)"],
+      ]
+    : [
+        ["Mes tâches ouvertes", openTasks.length, openTasks.filter((t) => isLate(t, now)).length, "en retard"],
+        ["Mes diligences", openDiligences.length, lateDiligences, "en retard"],
+        ["Mes projets", projects.length, 0, ""],
+        ["Alertes non lues", notifications.length, urgent, "critique(s)"],
+        ["Fiches à valider", pendingReviews, 0, ""],
+      ];
 
   return (
     <>
-      <PageHeader title="Mes actions" description="Votre page de travail quotidienne." />
+      <PageHeader
+        title="Mes actions"
+        description={external ? "Les diligences qui vous sont confiées et vos alertes." : "Votre page de travail quotidienne."}
+      />
+      {refus && (
+        <p className="mb-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          La page demandée est réservée aux utilisateurs internes. Votre accès porte sur les diligences et les pièces
+          qui vous sont confiées.
+        </p>
+      )}
 
-      <section className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {[
-          ["Mes tâches ouvertes", openTasks.length, openTasks.filter((t) => isLate(t, now)).length, "en retard"],
-          ["Mes diligences", openDiligences.length, openDiligences.filter((d) => isDiligenceOverdue(d, now)).length, "en retard"],
-          ["Mes projets", projects.length, 0, ""],
-          ["Alertes non lues", notifications.length, notifications.filter((n) => n.level === "CRITIQUE").length, "critique(s)"],
-          ["Fiches à valider", pendingReviews, 0, ""],
-        ].map(([label, count, lateCount, suffix]) => (
+      <section className={`mb-6 grid gap-4 sm:grid-cols-2 ${external ? "" : "lg:grid-cols-5"}`}>
+        {cards.map(([label, count, lateCount, suffix]) => (
           <div key={label as string} className="card p-4">
             <p className="text-sm text-zinc-500">{label}</p>
             <p className="mt-1 text-2xl font-bold text-brand-700">{count}</p>
@@ -82,6 +109,7 @@ export default async function MyActionsPage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
+        {!external && (
         <section className="card overflow-x-auto">
           <h2 className="px-5 pt-5 pb-3 font-semibold text-brand-800">Mes tâches</h2>
           {openTasks.length === 0 ? (
@@ -119,8 +147,9 @@ export default async function MyActionsPage() {
             </table>
           )}
         </section>
+        )}
 
-        <section className="card overflow-x-auto">
+        <section className={`card overflow-x-auto ${external ? "lg:col-span-2" : ""}`}>
           <h2 className="px-5 pt-5 pb-3 font-semibold text-brand-800">Mes diligences</h2>
           {openDiligences.length === 0 ? (
             <EmptyState>Aucune diligence à votre nom.</EmptyState>
@@ -166,6 +195,7 @@ export default async function MyActionsPage() {
           )}
         </section>
 
+        {sheet && (
         <section className="card p-5">
           <h2 className="mb-3 font-semibold text-brand-800">Ma fiche de temps</h2>
           <p className="text-sm text-zinc-600">
@@ -185,7 +215,9 @@ export default async function MyActionsPage() {
             )}
           </div>
         </section>
+        )}
 
+        {!external && (
         <section className="card p-5">
           <h2 className="mb-3 font-semibold text-brand-800">Mes prochaines échéances</h2>
           {milestones.length === 0 ? (
@@ -209,6 +241,7 @@ export default async function MyActionsPage() {
             </ul>
           )}
         </section>
+        )}
 
         <section className="card p-5 lg:col-span-2">
           <div className="mb-3 flex items-center justify-between">

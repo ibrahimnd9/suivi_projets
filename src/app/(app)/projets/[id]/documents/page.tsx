@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { Download, Upload } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
-import { canEditProject } from "@/lib/auth/permissions";
+import { canEditProject, isExternal } from "@/lib/auth/permissions";
+import { externalDocumentWhere } from "@/lib/external";
 import { getVisibleProject } from "@/lib/projects";
 import { ALLOWED_EXTENSION_LIST, ALLOWED_EXTENSIONS, MAX_FILE_SIZE, formatFileSize } from "@/lib/storage";
 import { Badge, EmptyState, RefBadge, formatDateTime } from "@/components/ui";
@@ -12,7 +13,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { deleteDocument, updateDocument, uploadDocument } from "@/app/(app)/projets/documents-actions";
 
 export default async function ProjectDocumentsPage({ searchParams, params }: PageProps<"/projets/[id]/documents">) {
-  const user = await requireUser();
+  const user = await requireUser({ allowExternal: true });
   const { id } = await params;
   const { categorie } = await searchParams;
   const project = await getVisibleProject(id, user);
@@ -21,7 +22,12 @@ export default async function ProjectDocumentsPage({ searchParams, params }: Pag
 
   const [documents, categories] = await Promise.all([
     db.document.findMany({
-      where: { projectId: id, ...(typeof categorie === "string" && categorie ? { categoryId: categorie } : {}) },
+      where: {
+        projectId: id,
+        ...(typeof categorie === "string" && categorie ? { categoryId: categorie } : {}),
+        // Un externe ne voit que les pièces de ses diligences et celles qu'il a déposées (SF-02).
+        ...(isExternal(user) ? externalDocumentWhere(user.id) : {}),
+      },
       include: { category: true, uploadedBy: true, previous: true, next: true, deliverable: true },
       orderBy: { createdAt: "desc" },
     }),

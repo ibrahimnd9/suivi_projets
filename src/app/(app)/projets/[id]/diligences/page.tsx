@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
-import { canEditProject } from "@/lib/auth/permissions";
+import { canEditProject, isExternal } from "@/lib/auth/permissions";
+import { involvedDiligenceWhere } from "@/lib/external";
 import { getVisibleProject } from "@/lib/projects";
 import { isLate } from "@/lib/diligences";
 import { Badge, EmptyState, ProgressBar, RefBadge, formatDate } from "@/components/ui";
@@ -17,6 +18,7 @@ function DiligenceFields({
   statuses,
   priorities,
   people,
+  validators,
   meetings,
 }: {
   values?: {
@@ -36,6 +38,7 @@ function DiligenceFields({
   statuses: { id: string; label: string }[];
   priorities: { id: string; label: string }[];
   people: { id: string; label: string }[];
+  validators: { id: string; label: string }[];
   meetings: { id: string; label: string }[];
 }) {
   return (
@@ -61,7 +64,7 @@ function DiligenceFields({
         <label className="label">Validateur</label>
         <select name="validatorId" defaultValue={values?.validatorId ?? ""} className="input">
           <option value="">— Aucun validateur distinct</option>
-          {people.map((p) => (
+          {validators.map((p) => (
             <option key={p.id} value={p.id}>{p.label}</option>
           ))}
         </select>
@@ -119,25 +122,34 @@ function DiligenceFields({
 }
 
 export default async function ProjectDiligencesPage({ params }: PageProps<"/projets/[id]/diligences">) {
-  const user = await requireUser();
+  const user = await requireUser({ allowExternal: true });
   const { id } = await params;
   const project = await getVisibleProject(id, user);
   if (!project) notFound();
   const editable = canEditProject(user, project);
+  // Un externe ne voit que les diligences où il intervient (SF-02).
+  const external = isExternal(user);
 
   const [diligences, statuses, priorities, meetings] = await Promise.all([
     db.diligence.findMany({
-      where: { projectId: id },
+      where: { projectId: id, ...(external ? involvedDiligenceWhere(user.id) : {}) },
       include: { owner: true, validator: true, status: true, priority: true, meeting: true, contributions: true },
       orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
     }),
     db.refItem.findMany({ where: { kind: "DILIGENCE_STATUS" }, orderBy: { sortOrder: "asc" } }),
     db.refItem.findMany({ where: { kind: "PRIORITY", active: true }, orderBy: { sortOrder: "asc" } }),
-    db.meeting.findMany({ where: { projectId: id }, orderBy: { date: "desc" } }),
+    external ? [] : db.meeting.findMany({ where: { projectId: id }, orderBy: { date: "desc" } }),
   ]);
 
   const now = new Date();
-  const people = project.members.map((m) => ({ id: m.userId, label: displayName(m.user) }));
+  const people = project.members.map((m) => ({
+    id: m.userId,
+    label: m.user.profile === "EXTERNE" ? `${displayName(m.user)} (externe)` : displayName(m.user),
+  }));
+  // La validation reste une responsabilité interne : un externe n'est jamais validateur.
+  const validators = project.members
+    .filter((m) => m.user.profile !== "EXTERNE")
+    .map((m) => ({ id: m.userId, label: displayName(m.user) }));
   const meetingOptions = meetings.map((m) => ({ id: m.id, label: `${formatDate(m.date)} — ${m.subject}` }));
   const statusOptions = statuses.map((s) => ({ id: s.id, label: s.label }));
   const priorityOptions = priorities.map((p) => ({ id: p.id, label: p.label }));
@@ -166,7 +178,7 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
           <summary className="cursor-pointer list-none font-semibold text-brand-800">+ Ajouter une diligence</summary>
           <div className="mt-4">
             <ActionForm action={saveDiligence.bind(null, project.id, null)} submitLabel="Ajouter" resetOnSuccess>
-              <DiligenceFields statuses={statusOptions} priorities={priorityOptions} people={people} meetings={meetingOptions} />
+              <DiligenceFields statuses={statusOptions} priorities={priorityOptions} people={people} validators={validators} meetings={meetingOptions} />
             </ActionForm>
           </div>
         </details>
@@ -236,6 +248,7 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
                                 statuses={statusOptions}
                                 priorities={priorityOptions}
                                 people={people}
+                                validators={validators}
                                 meetings={meetingOptions}
                               />
                             </ActionForm>

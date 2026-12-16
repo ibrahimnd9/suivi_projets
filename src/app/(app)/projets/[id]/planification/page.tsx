@@ -51,7 +51,10 @@ export default async function ProjectPlanningPage({ params }: PageProps<"/projet
   const tree = buildTree(items);
   const rows = flattenTree(tree);
   const violations = dependencyViolations(items);
-  const people = project.members.map((m) => ({ id: m.userId, label: displayName(m.user) }));
+  // Les externes n’interviennent que sur les diligences : ils ne sont pas proposés ici (SF-02).
+  const people = project.members
+    .filter((m) => m.user.profile !== "EXTERNE")
+    .map((m) => ({ id: m.userId, label: displayName(m.user) }));
   const parents = rows
     .filter((r) => allowedChildKinds(r.kind).length > 0)
     .map((r) => ({ id: r.id, label: `${"— ".repeat(r.depth)}${r.name} (${WORK_ITEM_LABELS[r.kind]})` }));

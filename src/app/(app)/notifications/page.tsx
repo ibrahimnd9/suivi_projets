@@ -12,7 +12,7 @@ import { markAllRead, markNotificationRead, rescanAlerts } from "./actions";
 export const metadata: Metadata = { title: "Notifications" };
 
 export default async function NotificationsPage({ searchParams }: PageProps<"/notifications">) {
-  const user = await requireUser();
+  const user = await requireUser({ allowExternal: true });
   await maybeRunAlertScan();
   const { filtre } = await searchParams;
   const onlyUnread = filtre !== "toutes";

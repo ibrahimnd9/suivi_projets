@@ -170,7 +170,11 @@ export async function runAlertScan(now = new Date()) {
 
   // Fiches de temps de la semaine écoulée non soumises
   const lastWeek = weekStartOf(new Date(now.getTime() - 7 * day));
-  const users = await db.user.findMany({ where: { active: true }, select: { id: true, managerId: true } });
+  // Les externes ne saisissent pas de fiche de temps.
+  const users = await db.user.findMany({
+    where: { active: true, profile: { not: "EXTERNE" } },
+    select: { id: true, managerId: true },
+  });
   const sheets = await db.timesheet.findMany({ where: { weekStart: lastWeek } });
   for (const user of users) {
     const sheet = sheets.find((s) => s.userId === user.id);
@@ -203,6 +207,37 @@ export async function runAlertScan(now = new Date()) {
       link: "/temps/validation",
       dedupeKey: `temps-a-valider:${sheet.id}`,
     });
+  }
+
+  // Comptes externes dont l'accès prend fin dans les 14 jours (SF-02) : l'administration
+  // décide de prolonger ou non ; l'intéressé est prévenu de la date.
+  const horizon = new Date(dayKey(new Date(now.getTime() + 14 * day)));
+  const expiring = await db.user.findMany({
+    where: { profile: "EXTERNE", active: true, accessExpiresAt: { gte: new Date(dayKey(now)), lte: horizon } },
+    include: { organization: true },
+  });
+  if (expiring.length) {
+    const admins = await db.user.findMany({ where: { profile: "ADMIN", active: true }, select: { id: true } });
+    for (const external of expiring) {
+      const end = dayKey(external.accessExpiresAt!);
+      drafts.push({
+        userIds: admins.map((a) => a.id),
+        level: "ALERTE",
+        category: "COMPTE_EXTERNE_FIN",
+        title: `Fin d’accès proche : ${external.firstName} ${external.lastName}`,
+        body: `${external.organization?.name ?? "Organisme non renseigné"} — accès jusqu’au ${end}.`,
+        link: `/admin/utilisateurs/${external.id}`,
+        dedupeKey: `compte-externe-fin:${external.id}:${end}`,
+      });
+      drafts.push({
+        userIds: [external.id],
+        level: "INFO",
+        category: "COMPTE_EXTERNE_FIN",
+        title: "Votre accès prend bientôt fin",
+        body: `Votre accès à SYNAP-SUIVI est ouvert jusqu’au ${end} inclus.`,
+        dedupeKey: `compte-externe-fin-moi:${external.id}:${end}`,
+      });
+    }
   }
 
   let created = 0;

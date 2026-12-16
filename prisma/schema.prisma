@@ -18,6 +18,34 @@ enum Profile {
   DIRECTION
   MANAGER
   UTILISATEUR
+  /// Utilisateur externe (partenaire, bailleur, prestataire) : accès cloisonné aux seules
+  /// diligences et pièces qui lui sont confiées, dans les projets où il est invité (SF-02).
+  EXTERNE
+}
+
+enum OrganizationKind {
+  PARTENAIRE
+  BAILLEUR
+  PRESTATAIRE
+  ADMINISTRATION
+  AUTRE
+}
+
+/// Organisme d'appartenance des utilisateurs externes (SF-02).
+model Organization {
+  id           String           @id @default(cuid())
+  name         String           @unique
+  acronym      String?
+  kind         OrganizationKind @default(PARTENAIRE)
+  contactName  String?
+  contactEmail String?
+  contactPhone String?
+  notes        String?
+  active       Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  users User[]
 }
 
 model User {
@@ -39,6 +67,11 @@ model User {
   reports             User[]     @relation("Hierarchy")
   /// Capacité de travail hebdomadaire (heures)
   weeklyCapacityHours Decimal    @default(40) @db.Decimal(5, 2)
+  /// Organisme d'appartenance, obligatoire pour un utilisateur externe
+  organizationId      String?
+  organization        Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  /// Dernier jour d'accès inclus ; obligatoire pour un utilisateur externe
+  accessExpiresAt     DateTime?  @db.Date
   active              Boolean    @default(true)
   mustChangePassword  Boolean    @default(true)
   passwordChangedAt   DateTime?
@@ -85,6 +118,7 @@ model User {
   @@index([directionId])
   @@index([poleId])
   @@index([managerId])
+  @@index([organizationId])
 }
 
 model Session {

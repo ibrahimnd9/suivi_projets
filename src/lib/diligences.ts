@@ -107,10 +107,10 @@ export function isProjectLead(user: Viewer, project: ProjectContext) {
 
 /**
  * Un responsable de rang suffisant finalise sa diligence sans validateur distinct
- * (cahier v2.1, SF-06 bis). Un utilisateur ordinaire a besoin d'un validateur désigné.
+ * (cahier v2.1, SF-06 bis). Un utilisateur ordinaire ou externe a besoin d'un validateur désigné.
  */
 export function needsValidator(ownerProfile: Profile | null | undefined) {
-  return ownerProfile === "UTILISATEUR" || ownerProfile === undefined || ownerProfile === null;
+  return ownerProfile !== "ADMIN" && ownerProfile !== "DIRECTION" && ownerProfile !== "MANAGER";
 }
 
 /** Rôles de l'utilisateur sur la diligence, qui déterminent les actions possibles. */

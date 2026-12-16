@@ -38,7 +38,7 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
 
   const [results, people, directions, priorities, history, projectSpending] = await Promise.all([
     db.expectedResult.findMany({ orderBy: { code: "asc" }, include: { objective: { include: { axis: true } } } }),
-    db.user.findMany({ where: { active: true }, orderBy: [{ lastName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
+    db.user.findMany({ where: { active: true, profile: { not: "EXTERNE" } }, orderBy: [{ lastName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
     db.direction.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     db.refItem.findMany({ where: { kind: "PRIORITY", active: true }, orderBy: { sortOrder: "asc" } }),
     db.auditLog.findMany({ where: { entity: "Activité PTBA", entityId: id }, orderBy: { createdAt: "desc" }, take: 10 }),

@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth/session";
-import { canViewProject } from "@/lib/auth/permissions";
+import { getCurrentUser, recordAccessDenied } from "@/lib/auth/session";
+import { canViewProject, isExternal } from "@/lib/auth/permissions";
+import { externalDocumentWhere } from "@/lib/external";
 import { readStoredFile } from "@/lib/storage";
 
 /** Téléchargement d'un document, réservé aux personnes autorisées sur le projet. */
@@ -14,7 +15,14 @@ export async function GET(_: Request, { params }: RouteContext<"/api/documents/[
     include: { project: { include: { members: true } } },
   });
   if (!document) return new Response("Document introuvable", { status: 404 });
-  if (!canViewProject(user, document.project)) return new Response("Accès refusé", { status: 403 });
+  // Un externe ne télécharge que les pièces de son périmètre (SF-02).
+  const allowed = isExternal(user)
+    ? (await db.document.count({ where: { id, ...externalDocumentWhere(user.id) } })) > 0
+    : canViewProject(user, document.project);
+  if (!allowed) {
+    await recordAccessDenied(user, "Téléchargement hors périmètre", `document ${document.fileName}`);
+    return new Response("Accès refusé", { status: 403 });
+  }
 
   try {
     const content = await readStoredFile(document.storageKey);

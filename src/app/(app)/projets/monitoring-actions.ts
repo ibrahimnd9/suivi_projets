@@ -274,6 +274,12 @@ export async function saveDiligence(
   if (data.validatorId && data.validatorId === data.ownerId) {
     return { fieldErrors: { validatorId: ["Le validateur doit être distinct du responsable principal."] } };
   }
+  if (data.validatorId) {
+    const validator = await db.user.findUnique({ where: { id: data.validatorId }, select: { profile: true } });
+    if (validator?.profile === "EXTERNE") {
+      return { fieldErrors: { validatorId: ["Un utilisateur externe ne peut pas être validateur."] } };
+    }
+  }
 
   if (diligenceId) {
     const before = await db.diligence.findUnique({ where: { id: diligenceId }, include: diligenceInclude });

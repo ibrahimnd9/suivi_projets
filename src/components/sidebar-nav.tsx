@@ -24,6 +24,7 @@ import {
   Tags,
   Target,
   Users,
+  Handshake,
   type LucideIcon,
 } from "lucide-react";
 
@@ -42,6 +43,7 @@ const ICONS = {
   calendar: CalendarDays,
   users: Users,
   organisation: Building2,
+  partners: Handshake,
   referentiels: Tags,
   audit: ScrollText,
   fields: SlidersHorizontal,

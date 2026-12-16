@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireUser, displayName } from "@/lib/auth/session";
+import { recordAccessDenied, requireUser, displayName } from "@/lib/auth/session";
+import { canViewProject, isExternal } from "@/lib/auth/permissions";
+import { isInvolved } from "@/lib/external";
 import { audit } from "@/lib/audit";
 import {
   availableTransitions,
@@ -26,16 +28,23 @@ const optionalText = z
   .optional()
   .transform((v) => (v?.trim() ? v.trim() : null));
 
-/** Charge la diligence, son projet et les droits de l'utilisateur courant. */
+/**
+ * Charge la diligence, son projet et les droits de l'utilisateur courant. Un externe n'agit
+ * que sur une diligence où il intervient, dans un projet dont il est toujours membre (SF-02).
+ */
 async function context(diligenceId: string) {
-  const user = await requireUser();
+  const user = await requireUser({ allowExternal: true });
   const diligence = await db.diligence.findUnique({ where: { id: diligenceId }, include: diligenceInclude });
   if (!diligence) return { error: "Diligence introuvable." as const };
   const project = await db.project.findUnique({
     where: { id: diligence.projectId },
-    select: { id: true, ownerId: true, leadId: true, directionId: true },
+    select: { id: true, ownerId: true, leadId: true, directionId: true, members: { select: { userId: true, role: true } } },
   });
   if (!project) return { error: "Projet introuvable." as const };
+  if (isExternal(user) && !(canViewProject(user, project) && isInvolved(user.id, diligence))) {
+    await recordAccessDenied(user, "Diligence hors du périmètre de l’utilisateur externe", `diligence ${diligenceId}`);
+    return { error: "Diligence introuvable." as const };
+  }
   return { user, diligence, project, roles: diligenceRoles(user, diligence, project) };
 }
 
@@ -495,13 +504,14 @@ export async function setValidator(diligenceId: string, _: FormState, formData: 
   if (validatorId && validatorId === ctx.diligence.ownerId) {
     return { error: "Le validateur doit être distinct du responsable principal." };
   }
+  const validator = validatorId
+    ? await db.user.findUnique({ where: { id: validatorId }, select: { firstName: true, lastName: true, profile: true, active: true } })
+    : null;
+  if (validatorId && (!validator || !validator.active)) return { error: "Validateur introuvable ou désactivé." };
+  if (validator?.profile === "EXTERNE") return { error: "Un utilisateur externe ne peut pas être validateur." };
   if (!validatorId && needsValidator(ctx.diligence.owner?.profile)) {
     return { error: "Le responsable n’a pas qualité pour valider seul : un validateur doit être désigné." };
   }
-  const validator = validatorId
-    ? await db.user.findUnique({ where: { id: validatorId }, select: { firstName: true, lastName: true } })
-    : null;
-
   await db.diligence.update({ where: { id: diligenceId }, data: { validatorId } });
   await audit({
     actor: ctx.user,

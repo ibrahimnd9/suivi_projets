@@ -8,7 +8,7 @@ import { PasswordForm } from "./password-form";
 export const metadata: Metadata = { title: "Mon compte" };
 
 export default async function AccountPage({ searchParams }: PageProps<"/compte">) {
-  const user = await requireUser({ allowPendingPassword: true });
+  const user = await requireUser({ allowPendingPassword: true, allowExternal: true });
   const { premiere } = await searchParams;
 
   return (

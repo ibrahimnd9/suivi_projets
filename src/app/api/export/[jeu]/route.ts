@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
-import { getCurrentUser, displayName } from "@/lib/auth/session";
-import { can } from "@/lib/auth/permissions";
+import { getCurrentUser, displayName, recordAccessDenied } from "@/lib/auth/session";
+import { can, isExternal } from "@/lib/auth/permissions";
 import { visibleProjectsWhere } from "@/lib/projects";
 import { csvResponse, decimal } from "@/lib/export";
 import { WORK_ITEM_LABELS } from "@/lib/planning-labels";
@@ -11,6 +11,11 @@ export async function GET(_: Request, { params }: RouteContext<"/api/export/[jeu
   const user = await getCurrentUser();
   if (!user) return new Response("Non autorisé", { status: 401 });
   const { jeu } = await params;
+  // Les exports portent sur des projets entiers : ils sont fermés aux externes (SF-02).
+  if (isExternal(user)) {
+    await recordAccessDenied(user, "Export réservé aux utilisateurs internes", `export ${jeu}`);
+    return new Response("Accès refusé", { status: 403 });
+  }
 
   const visible = visibleProjectsWhere(user);
   const projectIds = (await db.project.findMany({ where: visible, select: { id: true } })).map((p) => p.id);

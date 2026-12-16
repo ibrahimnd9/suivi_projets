@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
-import { canEditProject } from "@/lib/auth/permissions";
+import { canEditProject, isExternal } from "@/lib/auth/permissions";
+import { EXTERNAL_PROJECT_TABS } from "@/lib/external";
 import { getVisibleProject, PROJECT_TABS, PROJECT_TABS_SOON } from "@/lib/projects";
 import { Badge, ProgressBar, RefBadge, formatDate } from "@/components/ui";
 import { ProjectTabs } from "./tabs";
@@ -14,10 +15,15 @@ export async function generateMetadata({ params }: LayoutProps<"/projets/[id]">)
 }
 
 export default async function ProjectLayout({ children, params }: LayoutProps<"/projets/[id]">) {
-  const user = await requireUser();
+  // Ouvert aux externes invités au projet ; chaque onglet applique ensuite son propre contrôle.
+  const user = await requireUser({ allowExternal: true });
   const { id } = await params;
   const project = await getVisibleProject(id, user);
   if (!project) notFound();
+  const external = isExternal(user);
+  const tabs = external
+    ? PROJECT_TABS.filter((t) => (EXTERNAL_PROJECT_TABS as readonly string[]).includes(t.slug))
+    : [...PROJECT_TABS];
 
   const late = !!project.endDatePlanned && project.endDatePlanned < new Date() && !project.endDateActual;
 
@@ -49,16 +55,19 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
         </div>
 
         <nav className="mt-5 flex flex-wrap items-center gap-1 border-b border-zinc-200">
-          <ProjectTabs projectId={project.id} tabs={[...PROJECT_TABS]} />
-          {PROJECT_TABS_SOON.map((label) => (
+          <ProjectTabs projectId={project.id} tabs={tabs} />
+          {!external && PROJECT_TABS_SOON.map((label) => (
             <span key={label} className="px-3 py-2 text-sm text-zinc-300" title="Disponible dans une prochaine étape">
               {label}
             </span>
           ))}
         </nav>
       </header>
-      <Link href="/portefeuille" className="mb-4 inline-block text-sm text-brand-600 hover:underline">
-        ← Retour au portefeuille
+      <Link
+        href={external ? "/mes-actions" : "/portefeuille"}
+        className="mb-4 inline-block text-sm text-brand-600 hover:underline"
+      >
+        {external ? "← Retour à mes actions" : "← Retour au portefeuille"}
       </Link>
       {children}
     </>

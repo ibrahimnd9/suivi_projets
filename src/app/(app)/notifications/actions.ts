@@ -7,7 +7,7 @@ import { can } from "@/lib/auth/permissions";
 import { runAlertScan } from "@/lib/alerts";
 
 export async function markNotificationRead(notificationId: string) {
-  const user = await requireUser();
+  const user = await requireUser({ allowExternal: true });
   await db.notification.updateMany({
     where: { id: notificationId, userId: user.id, readAt: null },
     data: { readAt: new Date() },
@@ -16,7 +16,7 @@ export async function markNotificationRead(notificationId: string) {
 }
 
 export async function markAllRead() {
-  const user = await requireUser();
+  const user = await requireUser({ allowExternal: true });
   await db.notification.updateMany({ where: { userId: user.id, readAt: null }, data: { readAt: new Date() } });
   revalidatePath("/notifications");
 }

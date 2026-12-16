@@ -128,7 +128,10 @@ export default async function ProjectDeliverablesPage({ params }: PageProps<"/pr
   ]);
 
   const now = new Date();
-  const people = project.members.map((m) => ({ id: m.userId, label: displayName(m.user) }));
+  // Les externes n’interviennent que sur les diligences : ils ne sont pas proposés ici (SF-02).
+  const people = project.members
+    .filter((m) => m.user.profile !== "EXTERNE")
+    .map((m) => ({ id: m.userId, label: displayName(m.user) }));
   const workItemOptions = workItems.map((w) => ({ id: w.id, label: w.name }));
   const documentOptions = documents.map((d) => ({ id: d.id, label: `${d.title} (v${d.version})` }));
   const isLate = (d: (typeof deliverables)[number]) =>

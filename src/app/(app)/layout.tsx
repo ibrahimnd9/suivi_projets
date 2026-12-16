@@ -1,35 +1,36 @@
 import Link from "next/link";
 import { LogOut, Menu, UserRound } from "lucide-react";
 import { requireUser, displayName } from "@/lib/auth/session";
-import { can, PROFILE_LABELS } from "@/lib/auth/permissions";
+import { can, isExternal, PROFILE_LABELS } from "@/lib/auth/permissions";
 import { logout } from "@/app/login/actions";
 import { SidebarNav, type NavSection } from "@/components/sidebar-nav";
 import { db } from "@/lib/db";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const user = await requireUser({ allowPendingPassword: true });
+  const user = await requireUser({ allowPendingPassword: true, allowExternal: true });
 
+  const external = isExternal(user);
+  // Menu réduit pour un externe : seules ces pages lui sont ouvertes (SF-02).
+  const internalItems: NavSection["items"] = [
+    { href: "/", label: "Accueil", icon: "home" },
+    { href: "/mes-actions", label: "Mes actions", icon: "actions" },
+    { href: "/strategie", label: "Stratégie", icon: "strategy" },
+    { href: "/ptba", label: "PTBA", icon: "ptba" },
+    { href: "/portefeuille", label: "Portefeuille", icon: "portfolio" },
+    { href: "/temps", label: "Ma fiche de temps", icon: "timesheet" },
+    { href: "/tableau-de-bord", label: "Tableau de bord", icon: "dashboard" },
+    { href: "/calendrier", label: "Calendrier", icon: "calendar" },
+    { href: "/rapports", label: "Rapports & exports", icon: "reports" },
+  ];
   const sections: NavSection[] = [
-    {
-      items: [
-        { href: "/", label: "Accueil", icon: "home" },
-        { href: "/mes-actions", label: "Mes actions", icon: "actions" },
-        { href: "/strategie", label: "Stratégie", icon: "strategy" },
-        { href: "/ptba", label: "PTBA", icon: "ptba" },
-        { href: "/portefeuille", label: "Portefeuille", icon: "portfolio" },
-        { href: "/temps", label: "Ma fiche de temps", icon: "timesheet" },
-        { href: "/tableau-de-bord", label: "Tableau de bord", icon: "dashboard" },
-        { href: "/calendrier", label: "Calendrier", icon: "calendar" },
-        { href: "/rapports", label: "Rapports & exports", icon: "reports" },
-      ],
-    },
+    { items: external ? [{ href: "/mes-actions", label: "Mes actions", icon: "actions" }] : internalItems },
   ];
 
   const unread = await db.notification.count({ where: { userId: user.id, readAt: null } });
   sections[0].items.push({ href: "/notifications", label: "Notifications", icon: "bell", badge: unread || undefined });
 
   // Validation des temps : visible pour les valideurs (N+1) et l'administrateur
-  const reportCount = await db.user.count({ where: { managerId: user.id, active: true } });
+  const reportCount = external ? 0 : await db.user.count({ where: { managerId: user.id, active: true } });
   if (reportCount > 0 || user.profile === "ADMIN") {
     sections[0].items.push({ href: "/temps/validation", label: "Validation des temps", icon: "validate" });
   }
@@ -37,6 +38,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const admin: NavSection = { title: "Administration", items: [] };
   if (can(user.profile, "admin.users")) admin.items.push({ href: "/admin/utilisateurs", label: "Utilisateurs", icon: "users" });
   if (can(user.profile, "admin.organisation")) admin.items.push({ href: "/admin/organisation", label: "Directions & pôles", icon: "organisation" });
+  if (can(user.profile, "admin.organisation")) admin.items.push({ href: "/admin/organismes", label: "Organismes partenaires", icon: "partners" });
   if (can(user.profile, "admin.referentiels")) admin.items.push({ href: "/admin/referentiels", label: "Référentiels", icon: "referentiels" });
   if (can(user.profile, "admin.customFields")) admin.items.push({ href: "/admin/rubriques", label: "Rubriques", icon: "fields" });
   if (can(user.profile, "admin.users")) admin.items.push({ href: "/admin/import", label: "Import de données", icon: "import" });
@@ -57,7 +59,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <UserRound className="size-4 shrink-0" />
             <span className="min-w-0">
               <span className="block truncate font-semibold text-white">{displayName(user)}</span>
-              <span className="block truncate text-xs text-brand-200">{PROFILE_LABELS[user.profile]}</span>
+              <span className="block truncate text-xs text-brand-200">
+                {external && user.organization
+                  ? (user.organization.acronym ?? user.organization.name)
+                  : PROFILE_LABELS[user.profile]}
+              </span>
             </span>
           </Link>
           <form action={logout}>

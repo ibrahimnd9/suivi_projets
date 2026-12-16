@@ -4,7 +4,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { can, type Permission } from "@/lib/auth/permissions";
+import { accessBlockedReason, can, type Permission } from "@/lib/auth/permissions";
 
 export const SESSION_COOKIE = "synap_session";
 
@@ -48,9 +48,11 @@ export const getCurrentUser = cache(async () => {
   if (!token) return null;
   const session = await db.session.findUnique({
     where: { id: hashToken(token) },
-    include: { user: { include: { direction: true, pole: true, manager: true } } },
+    include: { user: { include: { direction: true, pole: true, manager: true, organization: true } } },
   });
   if (!session || session.expiresAt < new Date() || !session.user.active) return null;
+  // Fin d'accès dépassée ou organisme désactivé : la session ne vaut plus (SF-02).
+  if (accessBlockedReason(session.user)) return null;
 
   // Prolongation au plus une fois par minute pour limiter les écritures
   if (Date.now() - session.lastSeenAt.getTime() > 60_000) {
@@ -67,12 +69,42 @@ export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>
 /**
  * Exige un utilisateur connecté. Tant que le mot de passe temporaire n'est pas changé,
  * seul l'écran « Mon compte » est accessible (`allowPendingPassword`).
+ *
+ * Cloisonnement des externes (SF-02) : un utilisateur externe est refusé partout, sauf
+ * dans les pages et actions qui l'acceptent explicitement (`allowExternal`). Toute page ou
+ * action nouvelle est donc fermée aux externes par défaut. Le refus est journalisé.
  */
-export async function requireUser({ allowPendingPassword = false } = {}) {
+export async function requireUser({ allowPendingPassword = false, allowExternal = false } = {}) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (user.mustChangePassword && !allowPendingPassword) redirect("/compte?premiere=1");
+  if (user.profile === "EXTERNE" && !allowExternal) {
+    await recordAccessDenied(user, "Espace réservé aux utilisateurs internes");
+    redirect("/mes-actions?refus=1");
+  }
   return user;
+}
+
+/** Trace un refus d'accès (journal d'audit), avec la page demandée. */
+export async function recordAccessDenied(
+  user: { id: string; firstName: string; lastName: string },
+  reason: string,
+  target?: string,
+) {
+  const h = await headers();
+  const path = target ?? h.get("x-synap-path") ?? null;
+  const { ipAddress } = await requestMeta();
+  await db.auditLog.create({
+    data: {
+      userId: user.id,
+      userName: displayName(user),
+      action: "ACCESS_DENIED",
+      entity: "Accès",
+      entityLabel: path,
+      newValue: reason,
+      ipAddress,
+    },
+  });
 }
 
 export async function requirePermission(permission: Permission) {

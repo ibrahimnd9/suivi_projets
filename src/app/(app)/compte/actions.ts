@@ -8,7 +8,7 @@ import { audit } from "@/lib/audit";
 import type { FormState } from "@/components/ui";
 
 export async function changePassword(_: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUser({ allowPendingPassword: true });
+  const user = await requireUser({ allowPendingPassword: true, allowExternal: true });
   const current = String(formData.get("current") ?? "");
   const next = String(formData.get("next") ?? "");
   const confirm = String(formData.get("confirm") ?? "");

@@ -20,6 +20,7 @@ type Viewer = { id: string; profile: Profile; directionId: string | null };
 
 /** Restreint une requête aux projets visibles par l'utilisateur. */
 export function visibleProjectsWhere(user: Viewer): Prisma.ProjectWhereInput {
+  if (user.profile === "EXTERNE") return { members: { some: { userId: user.id } } };
   if (can(user.profile, "projects.viewAll")) return {};
   const conditions: Prisma.ProjectWhereInput[] = [
     { ownerId: user.id },
@@ -44,7 +45,7 @@ export const projectDetailInclude = {
   sponsor: true,
   owner: true,
   lead: true,
-  members: { include: { user: { include: { direction: true } } } },
+  members: { include: { user: { include: { direction: true, organization: true } } } },
 } satisfies Prisma.ProjectInclude;
 
 export type ProjectDetail = Prisma.ProjectGetPayload<{ include: typeof projectDetailInclude }>;

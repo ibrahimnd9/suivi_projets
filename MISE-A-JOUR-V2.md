@@ -10,7 +10,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 |---|---|---|---|
 | 1 | Téléversement, stockage, contrôles, rattachements documentaires | SF-01 | Développé, **à déployer** |
 | 2 | Mise à jour autonome des diligences, contributions, validation | SF-06 bis, SF-06, SF-04 (socle) | Recetté en local et corrigé (A6 à A9), **à déployer** |
-| 3 | Comptes externes, organismes, cloisonnement | SF-02 | À faire |
+| 3 | Comptes externes, organismes, cloisonnement | SF-02 | Développé et recetté en local, **à déployer** ; règles à confirmer (voir lot 3) |
 | 4 | Moteur de notification serveur, courriel, Teams | SF-03 | À faire |
 | 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | À faire |
 | 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | À faire |
@@ -21,7 +21,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | Exigence | Priorité | État | Reste à faire |
 |---|---|---|---|
 | SF-01 Téléversement et gestion documentaire | P0 | Corrigé | Recette sur le serveur après reconstruction |
-| SF-02 Utilisateurs externes et partenaires | P0 | À construire | Lot 3 |
+| SF-02 Utilisateurs externes et partenaires | P0 | Développé, recetté en local | Confirmer les règles retenues avec le texte du cahier ; mode d’accès depuis l’extérieur (§ 14) |
 | SF-03 Notifications, alertes et escalades | P0 | Partiel | Moteur serveur, courriel, Teams, journal d'envoi (lot 4) |
 | SF-04 Affectations multiples, équipes et comités | P0 | Partiel | Contributions pondérées livrées ; référentiel d'équipes et de comités au lot 5 |
 | SF-05 Ordonnancement hiérarchique | P0 | À corriger | Lot 5 |
@@ -178,6 +178,37 @@ le moteur d'alertes envoyait « Diligence en retard » à la responsable et au c
 - **Traçabilité** : chaque changement de statut, d'avancement, de contribution et de validateur est
   journalisé avec acteur, date, valeur avant et après.
 
+## Ce qui a été livré au lot 3
+
+Le texte détaillé de SF-02 n'étant pas disponible dans le dépôt, le lot a été construit sur le plan
+validé le 16/12/2026. Les règles marquées *(à confirmer)* sont des choix à valider avec le cahier.
+
+- **Organismes partenaires** (Administration → Organismes partenaires) : nom, sigle, type
+  (partenaire, bailleur, prestataire, administration, autre), correspondant. Désactiver un organisme
+  ferme les sessions de ses utilisateurs et bloque leur connexion, sans supprimer comptes ni historique.
+- **Profil « Externe (partenaire) »** : organisme actif et date de fin d'accès (incluse) obligatoires ;
+  ni direction, ni pôle, ni N+1, ni fiche de temps. À l'échéance, la session tombe et la connexion
+  est refusée avec un message explicite, donné seulement après un mot de passe correct. Un compte qui
+  tient encore un rôle interne (chef ou responsable de projet, commanditaire, N+1, validateur) ne peut
+  pas devenir externe. Tout changement de profil ferme les sessions ouvertes.
+- **Cloisonnement, fermé par défaut** : `requireUser` refuse un externe partout, sauf dans les pages
+  et actions qui l'acceptent explicitement : Mes actions, Notifications, Mon compte, et dans un projet
+  où il est invité, les onglets Diligences et Documents. Une page ou une action ajoutée plus tard est
+  donc fermée aux externes sans rien faire. Dans ces onglets, il ne voit que les diligences où il
+  intervient et les pièces qui s'y rattachent ou qu'il a déposées (`src/lib/external.ts`).
+  Téléchargements et exports suivent la même règle.
+- **Invitation** depuis l'onglet Équipe, comme membre ou observateur seulement *(à confirmer)*,
+  avec notification à l'invité. Les retirer de l'équipe coupe aussitôt leur accès au projet.
+- **Rôles internes protégés** : un externe ne peut être ni responsable, ni chef de projet, ni
+  commanditaire, ni N+1, ni **validateur** d'une diligence *(à confirmer)*. Une diligence confiée à un
+  externe exige toujours un validateur interne. Les externes ne sont pas proposés dans les
+  sélecteurs de la planification, des risques, des réunions, des livrables, du PTBA et de la stratégie.
+- **Traçabilité** : invitation (« Invitation d’un externe »), refus d'accès avec la page demandée
+  (« Accès refusé »), connexion après échéance (« Accès échu »), changements d'organisme et de date
+  de fin dans l'historique du compte.
+- **Alertes** : les administrateurs et l'intéressé sont prévenus 14 jours avant la fin d'un accès
+  externe *(délai à confirmer)*.
+
 ## Preuves de test
 
 | Test | Date | Résultat |
@@ -189,7 +220,8 @@ le moteur d'alertes envoyait « Diligence en retard » à la responsable et au c
 | Recette lot 2 — T07 rejoué | 16/12/2026 | Base locale, cinq comptes (chef de projet, responsable, contributeur, validatrice, membre sans rôle). Cycle complet conforme : refus de soumission à 60 %, validateur désigné et notifié, justificatif de 1,8 Mo déposé, retour « À corriger » motivé, resoumission, validation ; journal complet par acteur. Le membre sans rôle ne voit aucune action et sa requête rejouée à la main est refusée par le serveur. Anomalies A6 à A9 relevées. |
 | Recette lot 2 — reprise des statuts | 16/12/2026 | Base dans l'état d'avant le lot 2, cinq diligences historiques : migration et initialisation de production appliquées. Non démarrée → À faire, En attente → Bloquée, Réalisée → Validée ; anciens statuts désactivés et non supprimés ; un seul statut par défaut. Contributions reprises (A9), deuxième passage sans effet. |
 | Non-régression lot 2 | 16/12/2026 | Après corrections : pas de champ Statut au formulaire général, validateur = responsable refusé, part du responsable ramenée à 60 % puis contributeur à 40 % (50 % refusé), soumission refusée tant que le contributeur n'a pas fini, avancement figé pendant la validation (requête rejouée refusée côté serveur), retrait de contribution impossible après validation, diligence suspendue échue hors du compte des retards. |
-| T02, T03, T04, T06, T08 à T11 | — | À exécuter après les lots correspondants. |
+| Recette lot 3 — comptes externes | 16/12/2026 | Base locale. Organisme créé ; conversion d'un compte en externe refusée sans organisme ni date, puis avec une date passée, acceptée ensuite ; conversion d'un chef de projet refusée (« responsable ou chef de 1 projet »). Invitation comme chef de projet refusée, comme membre acceptée et notifiée. L'externe n'a que « Mes actions » et « Notifications » au menu, 2 onglets projet, sa seule diligence ; 11 pages internes et 3 onglets projet le renvoient vers « Mes actions » avec un refus journalisé ; fiche d'une autre diligence en 404, export en 403. Cycle complet sur sa diligence (démarrage, 100 %, justificatif, soumission), validée par une validatrice interne. Documents : il voit et télécharge sa pièce (200), ni la note interne ni le justificatif d'une autre diligence (403). Action interne rejouée à la main refusée. Accès échu : session ouverte coupée, connexion refusée avec message, dernier jour inclus accepté. Organisme désactivé : 5 sessions fermées, connexion refusée. Retrait de l'équipe : fiche en 404, pièce en 403. Aucune fiche de temps créée pour l'externe. |
+| T02 à T04, T06, T08 à T11 | — | À exécuter après les lots correspondants ; correspondance exacte avec le cahier à vérifier pour le lot 3. |
 
 ## Points à confirmer (§ 14 du cahier)
 
