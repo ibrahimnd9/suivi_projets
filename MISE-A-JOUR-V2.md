@@ -13,7 +13,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 3 | Comptes externes, organismes, cloisonnement | SF-02 | Développé, recetté en local, règles validées, **à déployer** |
 | 4 | Moteur de notification serveur, courriel, Teams | SF-03 | Développé, recetté en local, **à déployer** (paramètres SMTP à fournir) |
 | 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | Développé, recetté en local, **à déployer** |
-| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a à 6e (livrables, audit, PTBA et budget, recherche, tableaux de bord) développés et recettés en local ; 6f et 6g à faire |
+| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a à 6f (livrables, audit, PTBA et budget, recherche, tableaux de bord, incidents et temps) développés et recettés en local ; 6g à cadrer |
 | 7 | Recette intégrée, documentation, formation, mise en service | — | À faire |
 
 ## État par exigence
@@ -29,8 +29,8 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | SF-07 Livrables et validation documentaire | P1 | Développé, recetté en local (6a) | Recette sur le serveur |
 | SF-08 Tableaux de bord et reporting | P1 | Livré (lot 6e), recette locale | Recette en production |
 | SF-09 PTBA et articulation budgétaire | P1 | Livré (lot 6c), recette locale | Recette en production (règle de consolidation validée le 16/12/2026) |
-| SF-10 Risques, difficultés, décisions, incidents | P1 | En place | Registre des incidents, vérification en recette |
-| SF-11 Feuilles de temps | P1 | En place | Vérification en recette |
+| SF-10 Risques, difficultés, décisions, incidents | P1 | Registre des incidents livré (lot 6f), existant vérifié, recette locale | Recette en production |
+| SF-11 Feuilles de temps | P1 | Vérifié et corrigé (lot 6f), recette locale | Recette en production |
 | SF-12 Recherche globale | P2 | Livré (lot 6d), recette locale | Recette en production |
 | SF-13 Audit, historique et traçabilité | P1 | Livré (lot 6b), recette locale | Recette en production |
 | SF-14 Administration, IA, gouvernance, formation | P1 | Partiel | Découpage en sous-lots (lot 6) |
@@ -392,6 +392,43 @@ Le budget d'une activité ne reprenait pas celui des projets.
   Il est désormais limité aux projets visibles. Le temps hors projet n'est montré qu'aux profils
   qui voient tout le portefeuille ; les autres ne voient que le leur.
 
+## Ce qui a été livré au lot 6f — incidents et feuilles de temps
+
+- **Registre des incidents**, nouvel onglet « Incidents » du projet, après « Risques » :
+  - code par projet (INC-001…), date de survenue (jamais dans le futur), gravité (mineure,
+    majeure, critique), catégorie (celles des risques), description, impact et mesures
+    immédiates ;
+  - lien facultatif vers un risque du registre : le risque passe alors à « Avéré » ;
+  - tout utilisateur interne qui voit le projet peut déclarer un incident ; seuls les
+    responsables du projet désignent le responsable de traitement ;
+  - cycle : Ouvert → En traitement → Résolu → Clos. La résolution exige la solution apportée ;
+    la clôture et la réouverture sont réservées aux responsables du projet, la réouverture
+    exige un motif ;
+  - le responsable de traitement complète l'analyse (impact, mesures, cause racine) ; les
+    responsables du projet modifient tout tant que l'incident n'est pas clos ;
+  - actions correctives : des diligences du projet sont rattachées à l'incident ; la fiche de
+    la diligence affiche « Action corrective de INC-xxx » (masqué aux comptes externes) ;
+  - notifications (famille « Risques, incidents et budget ») : déclaration aux responsables
+    du projet, avec un niveau qui suit la gravité ; affectation au responsable de traitement ;
+    résolution au déclarant et aux responsables ; réouverture au responsable de traitement ;
+  - indicateurs de l'onglet : incidents déclarés, ouverts, critiques ouverts, délai moyen de
+    résolution. La liste montre les incidents ouverts, « Tous » montre l'historique ;
+  - toute action est tracée ; une transition refusée est enregistrée comme refus d'accès ;
+  - l'onglet est fermé aux comptes externes.
+- **Intégrations** : recherche globale (comptes internes seulement), tableau de bord
+  (« Incidents ouverts », « dont critiques », « Incidents sans responsable »), export Excel
+  « Registre des incidents » et deux colonnes dans l'export du tableau de bord.
+- **Existant vérifié** : registre des risques et matrice de criticité, réunions et décisions,
+  feuilles de temps (saisie, soumission, validation et rejet par le N+1, réouverture, export).
+- **Correctifs SF-11** :
+  - la saisie de temps vérifiait le projet seulement dans la liste proposée. Une requête forgée
+    pouvait imputer du temps à n'importe quel projet, même confidentiel. Le serveur refuse
+    désormais un projet dont la personne n'est ni membre, ni chef, ni porteur, et trace le
+    refus ;
+  - la personne n'était pas prévenue de la décision sur sa fiche. Elle reçoit maintenant une
+    notification « Fiche de temps validée » ou « Fiche de temps rejetée », avec le motif du
+    rejet et un lien vers la semaine.
+
 ## Ce qui a été livré au lot 4
 
 Le lot suit le plan validé le 16/12/2026, avec l'option A pour Teams : une publication dans des
@@ -486,6 +523,7 @@ le 16/12/2026.
 | Recette lot 6c — PTBA (SF-09) | 16/12/2026 | Base locale. Exercice 2026 et deux activités créés : A1, prévu 6 M, avec 500 000 engagés et 200 000 payés hors projets ; A2, prévu 1 M. Projet à 5 M de budget révisé, 1 M engagé et 2 M réalisés. Le chef de projet, sans droit PTBA, rattache son projet à A1 pour 60 % depuis l'onglet Budget. A2 à 50 % est refusé (« il reste 40 % »), A2 à 40 % est accepté. A1 consolidé : 1,1 M engagé, 1,4 M consommé, solde 3,5 M, 3 M de budget imputé ; l'écart au prévu est signalé. Depuis la fiche activité, 70 % est refusé et 50 % accepté. Une simple membre ne voit aucune action, et sa requête rejouée est refusée par le serveur sans effet. Une modification de l'activité par l'administrateur apparaît enfin dans l'historique, avant et après. L'avancement d'une tâche porté à 100 % fait passer le projet à 5,56 %, et les deux activités aussi. Un exercice clos masque tout formulaire. L'export du PTBA consolidé est conforme ; A2 y apparaît en dépassement (solde −200 000). |
 | Recette lot 6d — recherche (SF-12) | 16/12/2026 | Base locale, avec un projet confidentiel hors du périmètre du chef de projet. Recherche lancée depuis la barre du menu : « reunion » trouve la réunion et la décision « Réunion… », surlignées. « pilotage budget » ne trouve que la réunion qui contient les deux mots ; « PRESTATAIRE retard » trouve le risque. « rapport » donne 3 résultats, dont la dernière version du document seulement, avec un bouton Télécharger. « modernisation » trouve l'activité PTBA. Le projet confidentiel et sa réunion restent invisibles pour le chef de projet et visibles pour l'administrateur. Une requête piégée en SQL ne renvoie aucun résultat, sans erreur ; « a » et « %_ » sont refusés (2 caractères au minimum). Pour l'externe : sa diligence et son document seulement ; ni la diligence interne, ni les réunions, ni les risques, même avec le type forcé dans l'adresse ; le lien projet mène à l'onglet Diligences. |
 | Recette lot 6e — tableaux de bord (SF-08) | 16/12/2026 | Base locale. Une seconde direction est créée, avec un projet confidentiel portant une diligence en retard de 20 jours et 7 h de temps saisi. Chef de projet : 8 diligences ouvertes, 1 en retard (16 j, escaladée à la direction), 1 validation escaladée (11 j d'attente) ; livrables : 1 attendu en retard (6 j), 1 à valider ; liste des retards dans l'ordre de gravité. Rien du projet confidentiel, pas de filtre de direction, 3 h de temps seulement (ni les 7 h confidentielles, ni le hors-projet d'un autre). Direction forcée dans l'adresse : export vide, page inchangée. Administrateur : 2 escalades direction, 4 retards, 12 h dont 2 h hors projet. Filtre DSI : seul le projet confidentiel reste, à l'écran comme dans l'export. Les deux exports sont conformes aux chiffres affichés. |
+| Recette lot 6f — incidents et temps (SF-10, SF-11) | 16/12/2026 | Base locale. Une responsable sans droit de modification déclare un incident critique lié à un risque : pas de choix du responsable, date future refusée, chef de projet notifié « Incident critique », risque passé à « Avéré ». Le chef affecte un responsable de traitement, qui est notifié, et rattache une diligence corrective (badge visible sur sa fiche). Le responsable de traitement ne voit que les champs d'analyse, prend en charge, ne peut pas résoudre sans solution, puis résout ; la déclarante est notifiée. Clôture forgée par le responsable de traitement : refusée, tracée, statut inchangé. Le chef clôt ; réouverture sans motif refusée, avec motif acceptée et notifiée. Recherche, export et tableau de bord conformes. Compte externe renvoyé hors de l'onglet. Temps : seuls « Hors projet » et les projets de la personne sont proposés ; 3 h saisies ; saisie forgée sur le projet confidentiel refusée, tracée, rien d'enregistré. Soumission, rejet sans motif refusé, rejet avec motif notifié à la personne avec le motif, nouvelle soumission, validation notifiée, ligne présente dans l'export des temps. |
 | T02 à T04, T06, T08 à T11 | — | À exécuter après les lots correspondants ; correspondance des numéros de test avec le cahier à vérifier pour le lot 3. |
 
 ## Points à confirmer (§ 14 du cahier)

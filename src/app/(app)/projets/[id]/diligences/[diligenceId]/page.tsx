@@ -111,6 +111,12 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
         {diligence.priority && <RefBadge item={diligence.priority} />}
         {late && <Badge tone="red">En retard</Badge>}
         {diligence.suspendedAt && <Badge tone="amber">Suspendue</Badge>}
+        {/* L'onglet Incidents est fermé aux externes : le lien ne leur est pas montré. */}
+        {diligence.incident && !isExternal(user) && (
+          <Link href={`/projets/${project.id}/incidents?tous=1#incident-${diligence.incident.id}`} className="hover:underline">
+            <Badge tone="red">Action corrective de {diligence.incident.code}</Badge>
+          </Link>
+        )}
         <span className="text-zinc-500">
           Échéance : {formatDate(diligence.dueDate)}
           {diligence.owner && ` · Responsable principal : ${displayName(diligence.owner)}`}

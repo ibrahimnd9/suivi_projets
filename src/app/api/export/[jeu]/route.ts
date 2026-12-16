@@ -10,6 +10,7 @@ import { recordAccess } from "@/lib/audit";
 import { activityBudget, activityInclude, computeActivityProgress, defaultPtbaYear, PTBA_ACTIVITY_STATUS_LABELS } from "@/lib/ptba";
 
 import { ESCALATION_LABELS, circuitIndicators } from "@/lib/dashboard";
+import { INCIDENT_SEVERITY_LABELS, INCIDENT_STATUS_LABELS } from "@/lib/incident-labels";
 import { projectHealth } from "@/lib/health";
 import { getAlertSettings, getHealthWeights } from "@/lib/settings";
 import type { Prisma } from "@/generated/prisma/client";
@@ -54,6 +55,7 @@ const EXPORT_LABELS: Record<string, string> = {
   ptba: "PTBA consolidé",
   "tableau-de-bord": "Tableau de bord par projet",
   retards: "Retards et escalades",
+  incidents: "Incidents",
 };
 
 /** Périmètre du tableau de bord : projets visibles, éventuellement restreints à une direction. */
@@ -244,6 +246,7 @@ async function dataset(jeu: string, user: Viewer, params: URLSearchParams) {
             h.stats.budgetPlanned > 0 ? decimal(Math.round(h.stats.budgetRate * 10) / 10) : "",
             c?.diligencesOpen ?? 0, c?.diligencesLate ?? 0, c?.diligencesEscalated ?? 0, c?.diligencesAwaitingValidation ?? 0,
             c?.deliverablesOpen ?? 0, c?.deliverablesLate ?? 0, c?.deliverablesAwaitingValidation ?? 0,
+            c?.incidentsOpen ?? 0, c?.incidentsCritical ?? 0,
             h.stats.lateMilestones, h.stats.criticalRisks, h.stats.kpiOk, h.stats.kpiOff,
           ];
         }),
@@ -254,9 +257,33 @@ async function dataset(jeu: string, user: Viewer, params: URLSearchParams) {
           "Code", "Projet", "Direction", "Statut", "Chef de projet", "Fin prévue", "Avancement %", "Santé", "Score",
           "Budget suivi", "Dépenses", "Consommation %", "Diligences en cours", "Diligences en retard",
           "Diligences escaladées", "Diligences à valider", "Livrables attendus", "Livrables en retard",
-          "Livrables à valider", "Jalons dépassés", "Risques critiques", "Indicateurs atteints", "Indicateurs non atteints",
+          "Livrables à valider", "Incidents ouverts", "Incidents critiques ouverts", "Jalons dépassés", "Risques critiques",
+          "Indicateurs atteints", "Indicateurs non atteints",
         ],
         rows,
+      );
+    }
+
+    case "incidents": {
+      // Registre des incidents (SF-10) des projets visibles.
+      const incidents = await db.incident.findMany({
+        where: { projectId: { in: projectIds } },
+        include: { project: { select: { code: true } }, owner: true, reportedBy: true, category: true, risk: true, _count: { select: { diligences: true } } },
+        orderBy: [{ project: { code: "asc" } }, { code: "asc" }],
+      });
+      const stamp = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: process.env.APP_TIMEZONE ?? "Africa/Dakar" });
+      return csvResponse(
+        "incidents",
+        [
+          "Projet", "N°", "Intitulé", "Survenu le", "Gravité", "Catégorie", "Statut", "Déclaré par", "Responsable du traitement",
+          "Description", "Conséquences", "Mesures immédiates", "Cause", "Solution", "Résolu le", "Clos le", "Risque réalisé", "Actions correctives",
+        ],
+        incidents.map((i) => [
+          i.project.code, i.code, i.title, stamp.format(i.occurredAt), INCIDENT_SEVERITY_LABELS[i.severity], i.category?.label,
+          INCIDENT_STATUS_LABELS[i.status], i.reportedBy ? displayName(i.reportedBy) : "", i.owner ? displayName(i.owner) : "",
+          i.description, i.impact, i.immediateActions, i.rootCause, i.resolution,
+          i.resolvedAt ? stamp.format(i.resolvedAt) : "", i.closedAt ? stamp.format(i.closedAt) : "", i.risk?.title, i._count.diligences,
+        ]),
       );
     }
 

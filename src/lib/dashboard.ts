@@ -66,6 +66,8 @@ export type ProjectCircuitRow = {
   deliverablesOpen: number;
   deliverablesLate: number;
   deliverablesAwaitingValidation: number;
+  incidentsOpen: number;
+  incidentsCritical: number;
 };
 
 export type CircuitIndicators = {
@@ -94,6 +96,7 @@ export type CircuitIndicators = {
     avgValidationDays: number | null;
     validatedInWindow: number;
   };
+  incidents: { open: number; critical: number; unassigned: number };
   attention: AttentionItem[];
   perProject: Map<string, ProjectCircuitRow>;
 };
@@ -104,7 +107,7 @@ export async function circuitIndicators(projectWhere: Prisma.ProjectWhereInput, 
   const settings = await getNotificationSettings();
   const windowStart = new Date(now.getTime() - VALIDATION_WINDOW_DAYS * DAY);
 
-  const [diligences, deliverables, deadlineRequests] = await Promise.all([
+  const [diligences, deliverables, deadlineRequests, incidents] = await Promise.all([
     db.diligence.findMany({
       where: { project: projectWhere },
       select: {
@@ -135,6 +138,10 @@ export async function circuitIndicators(projectWhere: Prisma.ProjectWhereInput, 
       },
     }),
     db.diligenceDeadlineRequest.count({ where: { status: "EN_ATTENTE", diligence: { project: projectWhere } } }),
+    db.incident.findMany({
+      where: { project: projectWhere, status: { in: ["OUVERT", "EN_TRAITEMENT"] } },
+      select: { projectId: true, severity: true, ownerId: true },
+    }),
   ]);
 
   const perProject = new Map<string, ProjectCircuitRow>();
@@ -150,6 +157,8 @@ export async function circuitIndicators(projectWhere: Prisma.ProjectWhereInput, 
         deliverablesOpen: 0,
         deliverablesLate: 0,
         deliverablesAwaitingValidation: 0,
+        incidentsOpen: 0,
+        incidentsCritical: 0,
       };
       perProject.set(projectId, r);
     }
@@ -252,6 +261,13 @@ export async function circuitIndicators(projectWhere: Prisma.ProjectWhereInput, 
     }
   }
 
+  // ── Incidents ouverts (SF-10)
+  for (const incident of incidents) {
+    const r = row(incident.projectId);
+    r.incidentsOpen += 1;
+    if (incident.severity === "CRITIQUE") r.incidentsCritical += 1;
+  }
+
   // Les plus graves d'abord (escalades), puis les plus anciens.
   const severity: Record<EscalationLevel, number> = { ESCALADE_DIRECTION: 0, ESCALADE_VALIDATION: 1, ESCALADE_N1: 2, RELANCE: 3, RETARD: 4 };
   attention.sort((a, b) => severity[a.level] - severity[b.level] || b.days - a.days);
@@ -274,6 +290,11 @@ export async function circuitIndicators(projectWhere: Prisma.ProjectWhereInput, 
       ...l,
       avgValidationDays: average(deliverableDelays),
       validatedInWindow: deliverableDelays.length,
+    },
+    incidents: {
+      open: incidents.length,
+      critical: incidents.filter((i) => i.severity === "CRITIQUE").length,
+      unassigned: incidents.filter((i) => !i.ownerId).length,
     },
     attention,
     perProject,

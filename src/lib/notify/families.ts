@@ -5,7 +5,7 @@
 export const NOTIFICATION_FAMILIES = {
   DILIGENCES: "Diligences et livrables : affectations, validations, reports",
   PLANNING: "Planification : tâches, jalons, échéances de projet",
-  RISQUES_BUDGET: "Risques et budget",
+  RISQUES_BUDGET: "Risques, incidents et budget",
   TEMPS: "Fiches de temps",
   COMPTE: "Compte et invitations",
   ESCALADES: "Escalades et relances",
@@ -17,7 +17,7 @@ export function familyOf(category: string): NotificationFamily {
   if (category.startsWith("ESCALADE") || category.startsWith("RELANCE")) return "ESCALADES";
   if (category.startsWith("DILIGENCE") || category.startsWith("LIVRABLE")) return "DILIGENCES";
   if (category.startsWith("TACHE") || category.startsWith("JALON") || category.startsWith("PROJET")) return "PLANNING";
-  if (category.startsWith("RISQUE") || category.startsWith("BUDGET")) return "RISQUES_BUDGET";
+  if (category.startsWith("RISQUE") || category.startsWith("INCIDENT") || category.startsWith("BUDGET")) return "RISQUES_BUDGET";
   if (category.startsWith("TEMPS")) return "TEMPS";
   return "COMPTE";
 }

@@ -5,10 +5,10 @@ import { FormMessage, type FormState } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { useFormAction } from "@/components/use-form-action";
 
-type Transition = { to: string; label: string; reason?: "obligatoire" };
+type Transition = { to: string; label: string; reason?: "obligatoire"; prompt?: string };
 
 /**
- * Boutons d'un circuit de statuts (livrables, SF-07). Le motif n'est demandé que pour
+ * Boutons d'un circuit de statuts (livrables SF-07, incidents SF-10). Le motif n'est demandé que pour
  * les décisions qui l'exigent ; le serveur revérifie droits et conditions.
  */
 export function TransitionActions({
@@ -42,7 +42,7 @@ export function TransitionActions({
             rows={2}
             required={selected.reason === "obligatoire"}
             className="input text-sm"
-            placeholder={selected.reason === "obligatoire" ? "Motif (obligatoire)" : "Observation (facultative)"}
+            placeholder={selected.prompt ?? (selected.reason === "obligatoire" ? "Motif (obligatoire)" : "Observation (facultative)")}
           />
           <SubmitButton pending={pending}>Confirmer : {selected.label}</SubmitButton>
         </form>

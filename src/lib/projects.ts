@@ -87,6 +87,7 @@ export const PROJECT_TABS = [
   { slug: "indicateurs", label: "Indicateurs" },
   { slug: "diligences", label: "Diligences" },
   { slug: "risques", label: "Risques" },
+  { slug: "incidents", label: "Incidents" },
   { slug: "budget", label: "Budget" },
   { slug: "livrables", label: "Livrables" },
   { slug: "reunions", label: "Réunions" },

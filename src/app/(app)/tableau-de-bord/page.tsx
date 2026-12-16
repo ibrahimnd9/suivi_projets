@@ -185,6 +185,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/tablea
               ["Tâches en retard", totals.lateItems],
               ["Diligences en retard", totals.lateDiligences],
               ["Risques critiques ouverts", totals.criticalRisks],
+              ["Incidents ouverts", circuits.incidents.open],
+              ["dont critiques", circuits.incidents.critical],
+              ["Incidents sans responsable", circuits.incidents.unassigned],
             ].map(([label, count]) => (
               <li key={label as string} className="flex items-center justify-between gap-3">
                 <span>{label}</span>

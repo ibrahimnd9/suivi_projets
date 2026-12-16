@@ -57,7 +57,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/recherche
 
   return (
     <>
-      <PageHeader title="Recherche" description="Projets, diligences, livrables, documents, risques, réunions et décisions auxquels vous avez accès." />
+      <PageHeader title="Recherche" description="Projets, diligences, livrables, documents, risques, incidents, réunions et décisions auxquels vous avez accès." />
 
       <form action="/recherche" className="card mb-4 flex gap-3 p-4" role="search">
         {type && <input type="hidden" name="type" value={type} />}

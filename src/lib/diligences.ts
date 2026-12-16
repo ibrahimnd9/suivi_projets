@@ -86,6 +86,7 @@ export const diligenceInclude = {
   status: true,
   priority: true,
   meeting: true,
+  incident: { select: { id: true, code: true, title: true } },
   contributions: { include: { user: true }, orderBy: { createdAt: "asc" } },
   deadlineRequests: {
     include: { requestedBy: true, decidedBy: true },

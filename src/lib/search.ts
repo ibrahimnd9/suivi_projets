@@ -7,6 +7,7 @@ import { externalDocumentWhere, involvedDiligenceWhere } from "@/lib/external";
 import { DELIVERABLE_STATUS_LABELS } from "@/lib/deliverable-labels";
 import { RISK_STATUS_LABELS } from "@/lib/monitoring";
 import { PTBA_ACTIVITY_STATUS_LABELS } from "@/lib/strategy-labels";
+import { INCIDENT_SEVERITY_LABELS, INCIDENT_STATUS_LABELS } from "@/lib/incident-labels";
 import type { Profile } from "@/generated/prisma/enums";
 
 /**
@@ -24,6 +25,7 @@ export const SEARCH_TYPES = {
   livrables: "Livrables",
   documents: "Documents",
   risques: "Risques et problèmes",
+  incidents: "Incidents",
   reunions: "Réunions",
   decisions: "Décisions",
   ptba: "Activités PTBA",
@@ -229,6 +231,28 @@ export async function globalSearch(user: Viewer, query: string, only?: SearchTyp
           context: excerpt(r.description, terms) ?? excerpt(r.mitigationPlan, terms),
           badge: RISK_STATUS_LABELS[r.status],
           href: `/projets/${r.projectId}/risques`,
+        })),
+      };
+    },
+
+    incidents: async () => {
+      const ids = await matchIds("Incident", ["code", "title", "description", "impact", "rootCause", "resolution"], terms);
+      const where: Prisma.IncidentWhereInput = { id: { in: ids }, project: projectScope };
+      const [total, rows] = await Promise.all([
+        db.incident.count({ where }),
+        db.incident.findMany({ where, include: { project: { select: { code: true } } }, orderBy: { occurredAt: "desc" }, take }),
+      ]);
+      return {
+        type: "incidents",
+        label: SEARCH_TYPES.incidents,
+        total,
+        hits: rows.map((i) => ({
+          id: i.id,
+          title: `${i.code} — ${i.title}`,
+          subtitle: [i.project.code, `survenu le ${fmtDate(i.occurredAt)}`, INCIDENT_SEVERITY_LABELS[i.severity]].join(" · "),
+          context: excerpt(i.description, terms) ?? excerpt(i.resolution, terms),
+          badge: INCIDENT_STATUS_LABELS[i.status],
+          href: `/projets/${i.projectId}/incidents?tous=1#incident-${i.id}`,
         })),
       };
     },

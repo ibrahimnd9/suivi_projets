@@ -15,6 +15,7 @@ const EXPORTS = [
   ["kpi", "Indicateurs", "Référence, cible, dernière valeur et taux de réalisation."],
   ["diligences", "Diligences", "Actions, responsables, échéances et statuts."],
   ["risques", "Risques et problèmes", "Probabilité, impact, criticité et plan de mitigation."],
+  ["incidents", "Incidents", "Registre des incidents : gravité, statut, traitement, cause, solution et actions correctives."],
   ["budget", "Budget", "Lignes budgétaires avec initial, révisé, engagé et réalisé."],
   ["tableau-de-bord", "Tableau de bord par projet", "Santé, avancement, budget, diligences et livrables en retard ou à valider."],
   ["retards", "Retards et escalades", "Diligences et livrables en retard ou en attente de validation, avec le niveau d’escalade."],

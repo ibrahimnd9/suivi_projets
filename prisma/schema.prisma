@@ -141,6 +141,8 @@ model User {
   deadlineRequests DiligenceDeadlineRequest[] @relation("DeadlineRequester")
   deadlineDecisions DiligenceDeadlineRequest[] @relation("DeadlineDecider")
   risksOwned       Risk[]
+  incidentsReported Incident[] @relation("IncidentReporter")
+  incidentsOwned    Incident[] @relation("IncidentOwner")
   notifications    Notification[]
   timesheets       Timesheet[]
   timeEntries      TimeEntry[]
@@ -253,6 +255,7 @@ model RefItem {
   diligencesByStatus    Diligence[] @relation("DiligenceStatus")
   diligencesByPriority  Diligence[] @relation("DiligencePriority")
   risksByCategory       Risk[]      @relation("RiskCategory")
+  incidentsByCategory   Incident[]  @relation("IncidentCategory")
   budgetLinesByNature   BudgetLine[] @relation("BudgetNature")
   documentsByCategory   Document[]   @relation("DocumentCategory")
   meetingsByType        Meeting[]    @relation("MeetingType")
@@ -392,6 +395,7 @@ model Project {
   decisions    Decision[]
   diligences   Diligence[]
   risks        Risk[]
+  incidents    Incident[]
   budgetLines  BudgetLine[]
   milestones   Milestone[]
   customFields CustomFieldDef[]
@@ -744,6 +748,9 @@ model Diligence {
   /// Réunion à l'origine de l'action
   meetingId   String?
   meeting     Meeting?  @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  /// Action corrective d'un incident (SF-10)
+  incidentId  String?
+  incident    Incident? @relation(fields: [incidentId], references: [id], onDelete: SetNull)
 
   /// Validateur désigné : obligatoire quand le responsable n'a pas qualité pour finaliser seul
   validatorId String?
@@ -865,6 +872,8 @@ model Risk {
   status         RiskStatus @default(IDENTIFIE)
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
+
+  incidents Incident[]
 
   @@index([projectId])
 }
@@ -1122,6 +1131,64 @@ model MeetingParticipant {
 
   @@unique([meetingId, userId])
   @@index([userId])
+}
+
+// ─── Incidents (SF-10) ──────────────────────────────────────────────────────
+
+enum IncidentSeverity {
+  MINEURE
+  MAJEURE
+  CRITIQUE
+}
+
+enum IncidentStatus {
+  OUVERT
+  EN_TRAITEMENT
+  RESOLU
+  CLOS
+}
+
+/// Événement survenu sur le projet (panne, défaillance, non-conformité…), distinct d'un risque,
+/// qui n'est qu'une éventualité. Tout membre interne le déclare ; le chef de projet et le
+/// responsable du traitement le conduisent jusqu'à la clôture.
+model Incident {
+  id           String           @id @default(cuid())
+  projectId    String
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Numéro lisible, propre au projet : INC-001, INC-002…
+  code         String
+  title        String
+  description  String
+  occurredAt   DateTime
+  severity     IncidentSeverity @default(MINEURE)
+  categoryId   String?
+  category     RefItem?         @relation("IncidentCategory", fields: [categoryId], references: [id], onDelete: SetNull)
+  /// Conséquences constatées (délais, service, coûts…)
+  impact       String?
+  /// Mesures prises immédiatement
+  immediateActions String?
+  status       IncidentStatus   @default(OUVERT)
+  reportedById String?
+  reportedBy   User?            @relation("IncidentReporter", fields: [reportedById], references: [id], onDelete: SetNull)
+  /// Responsable du traitement
+  ownerId      String?
+  owner        User?            @relation("IncidentOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// Risque du registre qui s'est réalisé
+  riskId       String?
+  risk         Risk?            @relation(fields: [riskId], references: [id], onDelete: SetNull)
+  rootCause    String?
+  resolution   String?
+  resolvedAt   DateTime?
+  closedAt     DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  /// Actions correctives suivies comme diligences
+  diligences Diligence[]
+
+  @@unique([projectId, code])
+  @@index([projectId, status])
+  @@index([ownerId])
 }
 
 enum DecisionStatus {
