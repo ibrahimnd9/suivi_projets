@@ -14,7 +14,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 4 | Moteur de notification serveur, courriel, Teams | SF-03 | Développé, recetté en local, **à déployer** (paramètres SMTP à fournir) |
 | 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | Développé, recetté en local, **à déployer** |
 | 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a à 6g (livrables, audit, PTBA et budget, recherche, tableaux de bord, incidents et temps, administration, formation et IA) développés et recettés en local |
-| 7 | Recette intégrée, documentation, formation, mise en service | — | À faire |
+| 7 | Recette intégrée, documentation, formation, mise en service | — | Recette intégrée, mise à jour et restauration testées en local ; guides d'exploitation, de formation et de mise en service rédigés ; **bascule à planifier** (prérequis à fournir) |
 
 ## État par exigence
 
@@ -429,6 +429,47 @@ Le budget d'une activité ne reprenait pas celui des projets.
     notification « Fiche de temps validée » ou « Fiche de temps rejetée », avec le motif du
     rejet et un lien vers la semaine.
 
+## Ce qui a été livré au lot 7 — recette intégrée et préparation de la mise en service
+
+- **Recette sur un build de production** :
+  - serveur autonome, comme dans l'image Docker, avec `NODE_ENV=production` ;
+  - base neuve : migrations depuis zéro, puis seed ;
+  - parcours complet par l'interface : 45 contrôles réussis, rejoué une seconde fois sur la même
+    instance avec 44 contrôles réussis (la seconde exécution n'a plus à changer le mot de passe
+    initial).
+  - La construction des images Docker n'a pas pu être testée ici : le registre des images de
+    base est inaccessible depuis l'environnement de développement. Elle reste à faire sur le
+    serveur, à la première installation.
+- **Mise à jour depuis la version en service (commit `4db7da5`)** :
+  - base peuplée avec des diligences dans les cinq anciens statuts, des livrables soumis et
+    validés, une notification non envoyée, un planning non ordonné, une fiche de temps et un
+    risque ;
+  - les 12 migrations s'appliquent ;
+  - la reprise convertit les statuts, crée les contributions, date les livrables, marque
+    l'ancienne notification comme déjà traitée (elle ne sera pas renvoyée par courriel) et
+    renumérote le planning ;
+  - un second passage du seed est sans effet ;
+  - 45 pages, utilisateur et administrateur, répondent sans erreur.
+- **Sauvegarde et restauration** :
+  - sauvegarde de la base au format `pg_dump -Fc` et archive des documents ;
+  - modification de la base, puis restauration avec `--clean --if-exists` sur la base en
+    service ;
+  - après restauration : données identiques, protection du journal et extension de recherche
+    présentes, recherche et téléchargement des pièces opérationnels.
+- **Sonde de disponibilité** `/api/sante` : publique, elle ne renvoie qu'un état. Elle est
+  branchée sur un healthcheck du conteneur `app`. La purge des sauvegardes à 14 jours a été
+  réécrite sous une forme plus lisible et vérifiée.
+- **`recette/parcours-integre.mjs`** : le parcours de recette, rejouable sur l'instance de
+  recette du serveur. Chaque exécution utilise un suffixe unique.
+- **Documentation** :
+  - [docs/EXPLOITATION.md](docs/EXPLOITATION.md) : installation, variables, proxy HTTPS,
+    mise à jour, sauvegarde et restauration, supervision, dépannage, sécurité ;
+  - [docs/PLAN-FORMATION.md](docs/PLAN-FORMATION.md) : sept sessions par profil, avec exercices ;
+  - [docs/MISE-EN-SERVICE.md](docs/MISE-EN-SERVICE.md) : prérequis, calendrier, procédure de
+    bascule et de retour arrière, procès-verbal de recette par famille d'exigences.
+- **Point d'attention pour le proxy HTTPS** : le journal retient l'adresse IP transmise dans
+  `X-Forwarded-For`. Le proxy doit remplacer cet en-tête, sans le compléter (§ 5 du guide).
+
 ## Ce qui a été livré au lot 6g — administration, formation et IA
 
 Cadrage validé le 16/12/2026 : matrice des droits en lecture seule, charte d'utilisation,
@@ -599,6 +640,9 @@ le 16/12/2026.
 | Recette lot 6e — tableaux de bord (SF-08) | 16/12/2026 | Base locale. Une seconde direction est créée, avec un projet confidentiel portant une diligence en retard de 20 jours et 7 h de temps saisi. Chef de projet : 8 diligences ouvertes, 1 en retard (16 j, escaladée à la direction), 1 validation escaladée (11 j d'attente) ; livrables : 1 attendu en retard (6 j), 1 à valider ; liste des retards dans l'ordre de gravité. Rien du projet confidentiel, pas de filtre de direction, 3 h de temps seulement (ni les 7 h confidentielles, ni le hors-projet d'un autre). Direction forcée dans l'adresse : export vide, page inchangée. Administrateur : 2 escalades direction, 4 retards, 12 h dont 2 h hors projet. Filtre DSI : seul le projet confidentiel reste, à l'écran comme dans l'export. Les deux exports sont conformes aux chiffres affichés. |
 | Recette lot 6f — incidents et temps (SF-10, SF-11) | 16/12/2026 | Base locale. Une responsable sans droit de modification déclare un incident critique lié à un risque : pas de choix du responsable, date future refusée, chef de projet notifié « Incident critique », risque passé à « Avéré ». Le chef affecte un responsable de traitement, qui est notifié, et rattache une diligence corrective (badge visible sur sa fiche). Le responsable de traitement ne voit que les champs d'analyse, prend en charge, ne peut pas résoudre sans solution, puis résout ; la déclarante est notifiée. Clôture forgée par le responsable de traitement : refusée, tracée, statut inchangé. Le chef clôt ; réouverture sans motif refusée, avec motif acceptée et notifiée. Recherche, export et tableau de bord conformes. Compte externe renvoyé hors de l'onglet. Temps : seuls « Hors projet » et les projets de la personne sont proposés ; 3 h saisies ; saisie forgée sur le projet confidentiel refusée, tracée, rien d'enregistré. Soumission, rejet sans motif refusé, rejet avec motif notifié à la personne avec le motif, nouvelle soumission, validation notifiée, ligne présente dans l'export des temps. |
 | Recette lot 6g — administration, formation, IA (SF-14) | 16/12/2026 | Base locale, avec un compte dormant (dernière connexion il y a 150 jours). Matrice : affichage et export conformes à la matrice du code ; ouverte à la Direction Générale, refusée à un utilisateur (export : 403, refus tracé). Revue des accès : le compte dormant est listé ; validation sans case cochée refusée ; désactivation avec motif tracée « Désactivé — Revue T4 2026 » ; export de 6 lignes. Santé : base, SMTP non configuré (À surveiller), moteur d'alertes, sécurité. Charte : texte trop court refusé ; version 1 publiée ; administrateur, utilisatrice et partenaire renvoyés vers la charte depuis n'importe quelle page jusqu'à l'acceptation, puis ramenés à leur accueil ; suivi « 4 comptes actifs sur 9 » ; version 2 publiée, nouvelle acceptation exigée. Aide : guides recommandés selon les rôles (chef de projet, valideur, direction, administrateur) ; « ? » sur les incidents ouvre la section Risques et incidents, sur la fiche de temps la section Temps ; guide d'administration en 404 pour un chef de projet ; le partenaire ne voit que son guide (les autres en 404) et les nouveautés qui le concernent. IA : désactivée au départ, ni lien ni accès forcé ; aperçu de REC-L2 sans aucun nom, courriel ni numéro (décision de test « Arbitrage porté par [Chef de projet] avec [Membre de l'équipe] — contact [courriel] / [numéro] ») ; projet marqué confidentiel par son formulaire (tracé) puis exclu de l'aperçu ; après activation, le chef de projet obtient l'aperçu avec « rien n'a été envoyé » ; une utilisatrice sans droit de modification est refusée ; chaque aperçu est tracé sans son contenu. |
+| Recette lot 7 — parcours intégré sur build de production | 16/12/2026 | Base neuve, migrations depuis zéro et seed, serveur de production autonome. Parcours par l'interface : premier mot de passe de l'administrateur, charte publiée puis acceptée par les cinq comptes, direction, organisme, quatre comptes (manager, agent et valideur avec N+1, partenaire), projet créé par le manager avec équipe, diligence (démarrage, avancement 100 %, pièce PDF, soumission, notification du valideur, validation, téléchargement de la pièce), incident (déclaration, notification du chef, prise en charge, résolution, clôture), fiche de temps (saisie, soumission, validation N+1, notification), partenaire cantonné à « Mes actions » (portefeuille refusé, export 403), tableau de bord, recherche, export, journal, santé (stockage et moteur d'alertes OK). 45/45, puis 44/44 au second passage. |
+| Recette lot 7 — mise à jour depuis la version en service | 16/12/2026 | Base créée avec les migrations et le seed du commit `4db7da5`, peuplée en SQL (diligences Non démarrée, En cours, En attente, Réalisée et Annulée ; livrables Prévu, Livré et Validé ; notification non envoyée ; phases de même rang ; fiche soumise ; risque). Migrations du lot 2 au lot 6g appliquées. Reprise : NON_DEMARREE → À faire, EN_ATTENTE → Bloquée, REALISEE → Validée ; 5 contributions à 100 % ; dates de soumission et de validation des livrables ; notification marquée envoyée ; planning renuméroté. Second seed sans effet. 30 pages côté chef de projet (dont les 16 onglets du projet et une fiche diligence) et 15 pages d'administration sans erreur. |
+| Recette lot 7 — sauvegarde et restauration | 16/12/2026 | `pg_dump -Fc` et archive des documents ; nom du projet modifié après la sauvegarde ; `pg_restore --clean --if-exists` sur la base en service : comptes identiques (5 utilisateurs, 1 projet, 1 diligence, 1 document, 51 lignes de journal, 1 incident), nom d'origine rétabli, déclencheurs de protection du journal présents (une suppression est toujours refusée), extension `unaccent` présente ; documents restaurés depuis l'archive ; recherche et téléchargement de la pièce OK après redémarrage. |
 | T02 à T04, T06, T08 à T11 | — | À exécuter après les lots correspondants ; correspondance des numéros de test avec le cahier à vérifier pour le lot 3. |
 
 ## Points à confirmer (§ 14 du cahier)
