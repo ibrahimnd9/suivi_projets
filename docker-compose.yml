@@ -71,6 +71,13 @@ services:
       - uploads:/data/uploads
     ports:
       - "${APP_PORT:-3000}:3000"
+    # Application et base joignables (sonde publique, sans donnée)
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/sante || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -90,7 +97,7 @@ services:
       sh -c 'while true; do
         pg_dump -h db -U synap -d synap_suivi -Fc -f /backups/synap_suivi_$$(date +%Y%m%d_%H%M).dump;
         tar czf /backups/documents_$$(date +%Y%m%d_%H%M).tar.gz -C /data uploads 2>/dev/null;
-        find /backups -name "*.dump" -o -name "*.tar.gz" | xargs -r find -mtime +14 -delete 2>/dev/null;
+        find /backups \( -name "*.dump" -o -name "*.tar.gz" \) -mtime +14 -delete;
         sleep 86400;
       done'
     depends_on:

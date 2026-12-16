@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 // Vérification optimiste : présence du cookie de session uniquement.
 // La validation réelle (base de données) est faite dans les pages et actions serveur.
 const SESSION_COOKIE = "synap_session";
-const PUBLIC_PATHS = ["/login"];
+// La sonde de disponibilité est publique : elle ne renvoie qu’un état.
+const PUBLIC_PATHS = ["/login", "/api/sante"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
