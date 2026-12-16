@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Profile } from "@/generated/prisma/enums";
 import { committeeValidators } from "@/lib/teams";
+import { DELIVERABLE_STATUS_LABELS } from "@/lib/deliverable-labels";
 
 /**
  * Circuit de référence du cahier v2.1 :
@@ -91,6 +92,7 @@ export const diligenceInclude = {
     orderBy: { createdAt: "desc" },
   },
   documents: { include: { uploadedBy: true }, orderBy: { createdAt: "desc" } },
+  requiredDeliverables: { select: { id: true, name: true, status: true }, orderBy: { name: "asc" } },
 } satisfies Prisma.DiligenceInclude;
 
 export type DiligenceDetail = Prisma.DiligenceGetPayload<{ include: typeof diligenceInclude }>;
@@ -182,6 +184,12 @@ export function submissionBlockers(diligence: DiligenceDetail): string[] {
   }
   if (consolidatedProgress(diligence.contributions) < 100) {
     blockers.push("L’avancement consolidé n’atteint pas 100 %.");
+  }
+  // Livrables attendus (SF-06, SF-07) : chacun doit être validé, ou annulé, avant la soumission.
+  for (const deliverable of diligence.requiredDeliverables) {
+    if (deliverable.status !== "VALIDE" && deliverable.status !== "ANNULE") {
+      blockers.push(`Livrable « ${deliverable.name} » non validé (${DELIVERABLE_STATUS_LABELS[deliverable.status].toLowerCase()}).`);
+    }
   }
   if (diligence.validatorTeam) {
     if (!diligence.validatorTeam.active) blockers.push(`Le comité valideur « ${diligence.validatorTeam.name} » est désactivé.`);

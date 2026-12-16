@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/db";
+import { DELIVERABLE_STATUS_LABELS, DELIVERABLE_STATUS_TONES } from "@/lib/deliverable-labels";
 import { committeeLabel } from "@/lib/teams";
 import { requireUser } from "@/lib/auth/session";
 import { isExternal } from "@/lib/auth/permissions";
@@ -71,6 +72,22 @@ export default async function MyActionsPage({ searchParams }: PageProps<"/mes-ac
     }),
     db.timesheet.count({ where: { status: "SOUMIS", user: { managerId: user.id } } }),
   ]);
+
+  // Livrables (SF-07) : ceux que je porte, et ceux qui attendent ma validation (personne ou comité)
+  const deliverables = external
+    ? []
+    : await db.deliverable.findMany({
+        where: {
+          OR: [
+            { ownerId: user.id, status: { in: ["PREVU", "EN_COURS", "A_CORRIGER", "LIVRE"] } },
+            { status: "LIVRE", validatorId: user.id },
+            { status: "LIVRE", validatorTeam: { active: true, members: { some: { userId: user.id } } }, ownerId: { not: user.id } },
+          ],
+        },
+        include: { project: { select: { id: true, code: true } } },
+        orderBy: [{ dueDate: "asc" }],
+        take: 30,
+      });
 
   const openTasks = tasks.filter((t) => (t.status?.meta as { done?: boolean } | null)?.done !== true && Number(t.progress) < 100);
   const openDiligences = diligences.filter((d) => (d.status.meta as { done?: boolean } | null)?.done !== true);
@@ -204,6 +221,38 @@ export default async function MyActionsPage({ searchParams }: PageProps<"/mes-ac
             </table>
           )}
         </section>
+
+        {deliverables.length > 0 && (
+          <section className="card overflow-x-auto lg:col-span-2">
+            <h2 className="px-5 pt-5 pb-3 font-semibold text-brand-800">Mes livrables</h2>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Livrable</th>
+                  <th>Échéance</th>
+                  <th>Statut</th>
+                </tr>
+              </thead>
+              <tbody>
+                {deliverables.map((d) => (
+                  <tr key={d.id}>
+                    <td>
+                      <Link href={`/projets/${d.project.id}/livrables#livrable-${d.id}`} className="font-medium text-brand-700 hover:underline">
+                        {d.name}
+                      </Link>
+                      <p className="text-xs text-zinc-500">{d.ownerId === user.id ? "Responsable" : "À valider"}</p>
+                      <p className="font-mono text-xs text-zinc-400">{d.project.code}</p>
+                    </td>
+                    <td className={`whitespace-nowrap ${d.dueDate && d.dueDate < now && d.status !== "LIVRE" ? "font-semibold text-red-600" : ""}`}>
+                      {formatDate(d.dueDate)}
+                    </td>
+                    <td><Badge tone={DELIVERABLE_STATUS_TONES[d.status]}>{DELIVERABLE_STATUS_LABELS[d.status]}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
 
         {sheet && (
         <section className="card p-5">

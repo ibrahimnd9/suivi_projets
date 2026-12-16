@@ -7,7 +7,9 @@ import { requireUser, displayName } from "@/lib/auth/session";
 import { canEditProject } from "@/lib/auth/permissions";
 import { audit, auditChanges } from "@/lib/audit";
 import { deleteStoredFile, fileTypeError, safeFileName, storageErrorMessage, storeFile } from "@/lib/storage";
-import { DecisionStatus, DeliverableStatus } from "@/generated/prisma/enums";
+import { DecisionStatus } from "@/generated/prisma/enums";
+import { deliverableLocked, lockedDeliverableOf } from "@/lib/deliverables";
+import { checkValidatorChoice, committeeLabel, parseValidatorChoice } from "@/lib/teams";
 import type { FormState } from "@/components/ui";
 
 const optionalId = z
@@ -67,6 +69,10 @@ export async function uploadDocument(projectId: string, _: FormState, formData: 
     const previous = await db.document.findUnique({ where: { id: replacesId }, include: { next: true } });
     if (!previous || previous.projectId !== projectId) return { error: "Document à remplacer introuvable." };
     if (previous.next) return { error: "Ce document a déjà une version plus récente." };
+    const linked = await db.deliverable.findUnique({ where: { documentId: replacesId }, select: { status: true } });
+    if (linked && deliverableLocked(linked.status)) {
+      return { error: "Ce document est celui d’un livrable soumis ou validé : il est verrouillé jusqu’à une réouverture motivée." };
+    }
     version = previous.version + 1;
   }
 
@@ -103,6 +109,8 @@ export async function uploadDocument(projectId: string, _: FormState, formData: 
     return { error: "Le document n’a pas pu être enregistré. Aucune trace n’a été conservée, vous pouvez réessayer." };
   }
 
+  // Un livrable suit toujours la dernière version de son document
+  if (replacesId) await db.deliverable.updateMany({ where: { documentId: replacesId }, data: { documentId: document.id } });
   await audit({
     actor: context.user,
     action: "CREATE",
@@ -141,6 +149,7 @@ export async function deleteDocument(projectId: string, documentId: string) {
   if ("error" in context) return;
   const document = await db.document.findUnique({ where: { id: documentId } });
   if (!document || document.projectId !== projectId) return;
+  if (await lockedDeliverableOf(documentId)) return;
 
   await db.document.delete({ where: { id: documentId } });
   await deleteStoredFile(document.storageKey);
@@ -162,11 +171,11 @@ const deliverableSchema = z.object({
   description: optionalText,
   ownerId: optionalId,
   dueDate: optionalDate,
-  actualDate: optionalDate,
-  status: z.enum(DeliverableStatus),
+  // La date réelle de livraison est posée à la soumission (SF-07)
   version: optionalText,
   workItemId: optionalId,
   documentId: optionalId,
+  diligenceId: optionalId,
 });
 
 const DELIVERABLE_LABELS = {
@@ -179,9 +188,11 @@ const DELIVERABLE_LABELS = {
   version: "Version",
   workItem: "Élément de planning",
   document: "Document associé",
+  validator: "Validateur",
+  diligence: "Attendu par la diligence",
 };
 
-const deliverableInclude = { owner: true, workItem: true, document: true } as const;
+const deliverableInclude = { owner: true, workItem: true, document: true, validator: true, validatorTeam: true, diligence: true } as const;
 
 const deliverableView = (d: {
   name: string;
@@ -189,10 +200,13 @@ const deliverableView = (d: {
   owner: { firstName: string; lastName: string } | null;
   dueDate: Date | null;
   actualDate: Date | null;
-  status: DeliverableStatus;
+  status: string;
   version: string | null;
   workItem: { name: string } | null;
   document: { title: string } | null;
+  validator: { firstName: string; lastName: string } | null;
+  validatorTeam: { name: string } | null;
+  diligence: { title: string } | null;
 }) => ({
   name: d.name,
   description: d.description,
@@ -203,6 +217,8 @@ const deliverableView = (d: {
   version: d.version,
   workItem: d.workItem?.name ?? null,
   document: d.document?.title ?? null,
+  validator: d.validator ? displayName(d.validator) : d.validatorTeam ? committeeLabel(d.validatorTeam.name) : null,
+  diligence: d.diligence?.title ?? null,
 });
 
 export async function saveDeliverable(
@@ -215,19 +231,43 @@ export async function saveDeliverable(
   if ("error" in context) return { error: context.error };
   const parsed = deliverableSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
-  const data = parsed.data;
-
-  if ((data.status === "LIVRE" || data.status === "VALIDE") && !data.actualDate) data.actualDate = new Date();
+  // Le statut ne se saisit pas : il suit le circuit de validation (SF-07, changeDeliverableStatus).
+  const choice = parseValidatorChoice(formData.get("validatorId"));
+  const data = { ...parsed.data, ...choice };
+  const before = deliverableId
+    ? await db.deliverable.findUnique({ where: { id: deliverableId }, include: deliverableInclude })
+    : null;
+  if (deliverableId && (!before || before.projectId !== projectId)) return { error: "Livrable introuvable." };
+  if (before && deliverableLocked(before.status)) {
+    // Soumis ou validé : document et validateur figés jusqu'à une réouverture motivée
+    if (data.documentId !== before.documentId) {
+      return { fieldErrors: { documentId: ["Livrable soumis ou validé : son document est verrouillé."] } };
+    }
+    if (data.validatorId !== before.validatorId || data.validatorTeamId !== before.validatorTeamId) {
+      return { fieldErrors: { validatorId: ["Livrable soumis ou validé : son validateur ne change plus."] } };
+    }
+  } else {
+    const checked = await checkValidatorChoice(choice, data.ownerId);
+    if ("error" in checked) return { fieldErrors: { validatorId: [checked.error] } };
+  }
+  if (data.ownerId) {
+    const owner = await db.user.findUnique({ where: { id: data.ownerId }, select: { profile: true } });
+    if (owner?.profile === "EXTERNE") return { fieldErrors: { ownerId: ["Un livrable est porté par un responsable interne."] } };
+  }
+  if (data.diligenceId) {
+    const diligence = await db.diligence.findUnique({ where: { id: data.diligenceId }, select: { projectId: true } });
+    if (diligence?.projectId !== projectId) return { fieldErrors: { diligenceId: ["Diligence introuvable dans ce projet."] } };
+  }
   if (data.documentId) {
+    const document = await db.document.findUnique({ where: { id: data.documentId }, select: { projectId: true } });
+    if (document?.projectId !== projectId) return { fieldErrors: { documentId: ["Document introuvable dans ce projet."] } };
     const taken = await db.deliverable.findFirst({
       where: { documentId: data.documentId, id: deliverableId ? { not: deliverableId } : undefined },
     });
     if (taken) return { error: "Ce document est déjà rattaché à un autre livrable." };
   }
 
-  if (deliverableId) {
-    const before = await db.deliverable.findUnique({ where: { id: deliverableId }, include: deliverableInclude });
-    if (!before || before.projectId !== projectId) return { error: "Livrable introuvable." };
+  if (deliverableId && before) {
     const after = await db.deliverable.update({ where: { id: deliverableId }, data, include: deliverableInclude });
     await auditChanges(
       { actor: context.user, entity: "Livrable", entityId: deliverableId, entityLabel: after.name },
@@ -240,6 +280,7 @@ export async function saveDeliverable(
     await audit({ actor: context.user, action: "CREATE", entity: "Livrable", entityId: created.id, entityLabel: created.name });
   }
   revalidatePath(`/projets/${projectId}/livrables`);
+  if (data.diligenceId) revalidatePath(`/projets/${projectId}/diligences/${data.diligenceId}`);
   return { success: deliverableId ? "Livrable mis à jour." : "Livrable ajouté." };
 }
 
@@ -248,6 +289,8 @@ export async function deleteDeliverable(projectId: string, deliverableId: string
   if ("error" in context) return;
   const deliverable = await db.deliverable.findUnique({ where: { id: deliverableId } });
   if (!deliverable || deliverable.projectId !== projectId) return;
+  // Un livrable soumis ou validé fait foi : il ne se supprime pas
+  if (deliverableLocked(deliverable.status)) return;
   await db.deliverable.delete({ where: { id: deliverableId } });
   await audit({ actor: context.user, action: "DELETE", entity: "Livrable", entityId: deliverableId, entityLabel: deliverable.name });
   revalidatePath(`/projets/${projectId}/livrables`);

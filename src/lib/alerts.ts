@@ -46,6 +46,10 @@ export async function runAlertScan(now = new Date()) {
       },
       risks: true,
       budgetLines: true,
+      deliverables: {
+        where: { status: { in: ["PREVU", "EN_COURS", "A_CORRIGER", "LIVRE"] } },
+        include: { validatorTeam: { include: { members: { include: { user: { select: { active: true, profile: true } } } } } } },
+      },
     },
   });
 
@@ -126,6 +130,54 @@ export async function runAlertScan(now = new Date()) {
           body: `${project.code} — prévu le ${dayKey(milestone.dueDate)}.`,
           link: `${link}/jalons`,
           dedupeKey: `jalon-proche:${milestone.id}:${dayKey(milestone.dueDate)}`,
+        });
+      }
+    }
+
+    // Livrables (SF-07) : retard de livraison, puis relance et escalade des validations en attente
+    for (const deliverable of project.deliverables) {
+      if (deliverable.status !== "LIVRE") {
+        if (!deliverable.dueDate || deliverable.dueDate >= now) continue;
+        const recipients = [...new Set([deliverable.ownerId, ...managers].filter((id): id is string => !!id))];
+        if (recipients.length === 0) continue;
+        drafts.push({
+          userIds: recipients,
+          level: "ALERTE",
+          category: "LIVRABLE_RETARD",
+          title: `Livrable en retard : ${deliverable.name}`,
+          body: `${project.code} — attendu le ${dayKey(deliverable.dueDate)}.`,
+          link: `${link}/livrables#livrable-${deliverable.id}`,
+          dedupeKey: `livrable-retard:${deliverable.id}:${dayKey(deliverable.dueDate)}`,
+        });
+        continue;
+      }
+      if (!deliverable.submittedAt) continue;
+      const waiting = daysSince(deliverable.submittedAt);
+      if (waiting < escalation.validationReminderDays) continue;
+      const submitted = dayKey(deliverable.submittedAt);
+      const validators = deliverable.validatorId
+        ? [deliverable.validatorId]
+        : deliverable.validatorTeam
+          ? committeeValidators(deliverable.validatorTeam.members, deliverable.ownerId)
+          : managers.filter((id) => id !== deliverable.ownerId);
+      drafts.push({
+        userIds: validators,
+        level: "ALERTE",
+        category: "RELANCE_VALIDATION_LIVRABLE",
+        title: `Relance — livrable à valider depuis ${waiting} jours : ${deliverable.name}`,
+        body: `${project.code} — soumis le ${submitted}.`,
+        link: `${link}/livrables#livrable-${deliverable.id}`,
+        dedupeKey: `relance-livrable:${deliverable.id}:${submitted}`,
+      });
+      if (waiting >= 2 * escalation.validationReminderDays && managers.length) {
+        drafts.push({
+          userIds: managers,
+          level: "CRITIQUE",
+          category: "ESCALADE_VALIDATION_LIVRABLE",
+          title: `Escalade — livrable sans décision depuis ${waiting} jours : ${deliverable.name}`,
+          body: `${project.code} — soumis le ${submitted}, toujours en attente du validateur.`,
+          link: `${link}/livrables#livrable-${deliverable.id}`,
+          dedupeKey: `escalade-livrable:${deliverable.id}:${submitted}`,
         });
       }
     }

@@ -13,7 +13,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 3 | Comptes externes, organismes, cloisonnement | SF-02 | Développé, recetté en local, règles validées, **à déployer** |
 | 4 | Moteur de notification serveur, courriel, Teams | SF-03 | Développé, recetté en local, **à déployer** (paramètres SMTP à fournir) |
 | 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | Développé, recetté en local, **à déployer** |
-| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | À faire |
+| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a (livrables) développé et recetté en local ; 6b à 6g à faire |
 | 7 | Recette intégrée, documentation, formation, mise en service | — | À faire |
 
 ## État par exigence
@@ -25,8 +25,8 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | SF-03 Notifications, alertes et escalades | P0 | Développé, recetté en local | Paramètres SMTP et canaux Teams à renseigner ; recette sur le serveur |
 | SF-04 Affectations multiples, équipes et comités | P0 | Développé, recetté en local | Recette sur le serveur |
 | SF-05 Ordonnancement hiérarchique | P0 | Corrigé, recetté en local | Recette sur le serveur |
-| SF-06 / 06 bis Diligences, statuts, validation | P0 | Corrigé, recetté en local | Recette sur le serveur ; blocage des livrables requis à la soumission, lié au lot 6 |
-| SF-07 Livrables et validation documentaire | P1 | Partiel | Lot 6 |
+| SF-06 / 06 bis Diligences, statuts, validation | P0 | Corrigé, recetté en local | Recette sur le serveur |
+| SF-07 Livrables et validation documentaire | P1 | Développé, recetté en local (6a) | Recette sur le serveur |
 | SF-08 Tableaux de bord et reporting | P1 | Partiel | Lot 6 |
 | SF-09 PTBA et articulation budgétaire | P1 | Partiel | Liaison PTBA ↔ projets (lot 6) |
 | SF-10 Risques, difficultés, décisions, incidents | P1 | En place | Registre des incidents, vérification en recette |
@@ -217,6 +217,52 @@ comme membre ou observateur seulement, externe jamais validateur, alerte 14 jour
 - **Alertes** : les administrateurs et l'intéressé sont prévenus 14 jours avant la fin d'un accès
   externe.
 
+## Ce qui a été livré au lot 6a — livrables et validation documentaire
+
+Le lot 6 est découpé en sous-lots, validés le 16/12/2026 :
+- 6a : livrables ;
+- 6b : audit ;
+- 6c : PTBA et budget ;
+- 6d : recherche ;
+- 6e : tableaux de bord ;
+- 6f : risques et temps ;
+- 6g : administration et IA, à cadrer.
+
+La règle de verrouillage a été validée le même jour.
+
+- **Statut non saisissable** : le formulaire du livrable n'a plus de champ Statut. C'était le même
+  défaut que l'anomalie A6 : n'importe qui pouvait déclarer un livrable « Validé ». Le statut suit le
+  circuit Prévu → En cours → Soumis à validation → Validé, ou retour « À corriger » avec un motif
+  obligatoire. Le chef de projet annule, réactive ou rouvre, toujours avec un motif.
+- **Document obligatoire et versions** : le responsable du livrable et le chef de projet déposent le
+  document depuis la fiche du livrable, sans droit d'édition sur le projet. Chaque dépôt crée une
+  nouvelle version chaînée à la précédente, et le livrable pointe toujours sur la dernière. Le
+  premier dépôt fait passer le livrable « En cours ». Sans document, la soumission est refusée avec
+  la liste des éléments manquants. La date réelle de livraison est posée à la soumission.
+- **Validateur** : une personne interne distincte du responsable, ou un comité (lot 5), selon la
+  même règle que pour les diligences. Un responsable de rang suffisant peut valider seul ; sinon,
+  un validateur est obligatoire. Sans validateur désigné, c'est le chef de projet qui valide. Le
+  responsable ne valide jamais son propre livrable, même s'il siège au comité.
+- **Verrouillage** (règle validée) : un livrable soumis ou validé ne change plus de document ni de
+  validateur, ne reçoit pas de nouvelle version (ni depuis sa fiche ni depuis l'onglet Documents) et
+  ne se supprime pas. Ses versions non plus. Le serveur refuse aussi un formulaire falsifié. Seule
+  une réouverture motivée par le chef de projet lève le verrou et annule la validation précédente.
+- **Livrables attendus par une diligence** (reste de SF-06) : un livrable peut être rattaché à une
+  diligence. Tant qu'il n'est ni validé ni annulé, la diligence ne peut pas être soumise. La fiche
+  de la diligence liste ses livrables attendus et leur statut. Le responsable de la diligence est
+  prévenu quand un livrable attendu est validé.
+- **Notifications et alertes** (moteur du lot 4) :
+  - soumission : le validateur ou les membres du comité ;
+  - retour à corriger, validation, réouverture : les personnes concernées ;
+  - livrable en retard : le responsable et le chef de projet ;
+  - validation en attente depuis 5 jours : relance du validateur ; à 10 jours : escalade au chef de projet.
+
+  Les livrables entrent dans la famille de courriel « Diligences et livrables ».
+- **Mes actions** : un tableau « Mes livrables » liste ceux que je porte et ceux qui attendent ma
+  validation.
+- **Reprise** : les livrables « Livrés » existants deviennent « Soumis à validation » et attendent
+  une décision ; les « Validés » gardent leur statut.
+
 ## Ce qui a été livré au lot 4
 
 Le lot suit le plan validé le 16/12/2026, avec l'option A pour Teams : une publication dans des
@@ -306,6 +352,7 @@ le 16/12/2026.
 | Recette lot 5 — ordonnancement (SF-05, A4) | 16/12/2026 | Base locale. Reprise : « Élaboration, Phase 1, Phase 2, phase 3 bis, Phase 10 » renumérotées 10 à 50 dans l'ordre naturel, tâches « 1, 2, 11 » idem ; deuxième passage sans effet. Une phase créée se place en fin de liste (n° 6). Les boutons ↑/↓ déplacent d'un rang ; ↑ est inactif sur la première ligne et ↓ sur la dernière. Glisser « Phase 10 » avant « Phase 2 » réordonne le niveau. Une tâche lâchée sur une phase est refusée, sans aucun changement. Chaque déplacement est journalisé avec l'ordre avant et après. Numérotation affichée au planning, au Gantt et à l'export. |
 | Recette lot 5 — équipes et comités (SF-04) | 16/12/2026 | Base locale. Comité avec un externe refusé ; équipe comptant un externe changée en comité refusée ; animateur externe refusé. Équipe « Cellule SI » (2 internes, 1 externe) ajoutée au projet : 1 personne ajoutée, l'externe invité ; deuxième ajout sans effet. Diligence créée avec un comité valideur puis confiée à l'équipe à parts égales : 33,33 / 33,33 / 33,34 %, journalisé ; deuxième envoi refusé. En mode « reste » avec un responsable à 100 %, ajout à 0 % avec un message explicite. Après soumission, les deux membres habilités sont notifiés et voient la diligence dans « Mes actions ». La responsable, membre du comité, n'a pas l'action « Valider ». Un autre membre valide, et c'est son nom qui figure au journal. Désactivation du comité refusée tant que la validation est en cours. Conversion d'un membre de comité en externe refusée. |
 | Recette lot 4 — moteur de notification (SF-03) | 16/12/2026 | Base locale, faux serveur SMTP et faux point Workflows. Moteur démarré avec le serveur (développement et build de production) ; un courriel créé sans aucune action utilisateur est parti en 50 secondes. Lien Teams en HTTP refusé ; canal valide testé avec succès ; canal en panne testé avec le message d'erreur « Teams a répondu 500 ». Courriel de test reçu. Un cycle a produit 10 alertes : diligence en retard de 16 jours avec escalade au N+1 et au chef de projet, puis à la direction ; validation en attente depuis 11 jours avec relance des membres du comité, hors responsable, puis escalade au chef de projet. Résultat : 10 courriels et une seule publication par alerte et par canal. Le canal en panne a été retenté à 5 et 30 minutes puis 2 heures, et est passé « en échec » à la 4e tentative ; après réparation du lien, la relance depuis le journal est partie. Une famille coupée bloque le courriel d'une alerte, pas celui d'une critique. Récapitulatif prévu le lendemain à 07 h 30, heure de Dakar : un seul courriel de 2 informations, la notification déjà lue étant écartée et marquée « ignorée ». |
+| Recette lot 6a — livrables (SF-07) | 16/12/2026 | Base locale. Aucun champ Statut au formulaire ; validateur égal au responsable refusé. La responsable, simple membre, soumet sans document : refus explicite. Elle dépose v1 (le livrable passe « En cours ») puis v2, chaînée à v1. La diligence liée affiche le livrable attendu et refuse la soumission tant qu'il n'est pas validé. Après soumission, le validateur est notifié ; la responsable n'a plus d'action. Champs verrouillés, suppression masquée, document absent des versions proposées dans l'onglet Documents. Formulaire falsifié (autre document, autre validateur) refusé par le serveur. Un membre non validateur ne voit aucune action. Retour « À corriger » motivé, notifié ; v3 déposée puis nouvelle soumission et validation, la validatrice étant enregistrée. Blocage de la diligence levé et son responsable prévenu. Réouverture motivée par le chef de projet, qui efface la validation. Comité valideur : la responsable, membre du comité, n'a pas l'action « Valider » ; un autre membre l'a. Analyse : alerte de retard (responsable et chef de projet), relance des membres du comité à 11 jours et escalade au chef de projet. Journal complet par acteur. |
 | T02 à T04, T06, T08 à T11 | — | À exécuter après les lots correspondants ; correspondance des numéros de test avec le cahier à vérifier pour le lot 3. |
 
 ## Points à confirmer (§ 14 du cahier)

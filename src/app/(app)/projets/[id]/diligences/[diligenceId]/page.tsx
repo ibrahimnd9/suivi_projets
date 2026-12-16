@@ -17,6 +17,7 @@ import {
   submissionBlockers,
   weightTotal,
 } from "@/lib/diligences";
+import { DELIVERABLE_STATUS_LABELS, DELIVERABLE_STATUS_TONES } from "@/lib/deliverable-labels";
 import { ALLOWED_EXTENSION_LIST, MAX_FILE_SIZE, formatFileSize } from "@/lib/storage";
 import { auditAction } from "@/lib/audit-labels";
 import { Badge, EmptyState, PageHeader, ProgressBar, RefBadge, formatDate, formatDateTime } from "@/components/ui";
@@ -323,6 +324,27 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
               </details>
             )}
           </section>
+
+          {diligence.requiredDeliverables.length > 0 && (
+            <section className="card p-6">
+              <h2 className="mb-1 font-semibold text-brand-800">Livrables attendus ({diligence.requiredDeliverables.length})</h2>
+              <p className="mb-3 text-sm text-zinc-500">La diligence ne peut être soumise qu’une fois chacun validé (ou annulé).</p>
+              <ul className="space-y-2 text-sm">
+                {diligence.requiredDeliverables.map((d) => (
+                  <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-50 py-1">
+                    {isExternal(user) ? (
+                      <span className="font-medium">{d.name}</span>
+                    ) : (
+                      <Link href={`/projets/${project.id}/livrables#livrable-${d.id}`} className="font-medium text-brand-700 hover:underline">
+                        {d.name}
+                      </Link>
+                    )}
+                    <Badge tone={DELIVERABLE_STATUS_TONES[d.status]}>{DELIVERABLE_STATUS_LABELS[d.status]}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="card p-6">
             <h2 className="mb-1 font-semibold text-brand-800">Pièces justificatives ({diligence.documents.length})</h2>

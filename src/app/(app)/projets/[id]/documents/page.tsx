@@ -10,6 +10,7 @@ import { Badge, EmptyState, RefBadge, formatDateTime } from "@/components/ui";
 import { ActionForm } from "@/components/action-form";
 import { FileField } from "@/components/file-field";
 import { SubmitButton } from "@/components/submit-button";
+import { DELIVERABLE_STATUS_LABELS, deliverableLocked } from "@/lib/deliverables";
 import { deleteDocument, updateDocument, uploadDocument } from "@/app/(app)/projets/documents-actions";
 
 export default async function ProjectDocumentsPage({ searchParams, params }: PageProps<"/projets/[id]/documents">) {
@@ -36,6 +37,8 @@ export default async function ProjectDocumentsPage({ searchParams, params }: Pag
 
   // Une seule ligne par document, la version la plus récente en tête
   const current = documents.filter((d) => !d.next);
+  // Document d'un livrable soumis ou validé : ni nouvelle version ni suppression (SF-07)
+  const locked = (d: (typeof documents)[number]) => !!d.deliverable && deliverableLocked(d.deliverable.status);
   const totalSize = documents.reduce((sum, d) => sum + d.size, 0);
 
   return (
@@ -86,9 +89,11 @@ export default async function ProjectDocumentsPage({ searchParams, params }: Pag
                 <label className="label">Nouvelle version de</label>
                 <select name="replacesId" className="input">
                   <option value="">Nouveau document</option>
-                  {current.map((d) => (
-                    <option key={d.id} value={d.id}>{d.title} (v{d.version})</option>
-                  ))}
+                  {current
+                    .filter((d) => !locked(d))
+                    .map((d) => (
+                      <option key={d.id} value={d.id}>{d.title} (v{d.version})</option>
+                    ))}
                 </select>
               </div>
             </div>
@@ -141,7 +146,11 @@ export default async function ProjectDocumentsPage({ searchParams, params }: Pag
                     <span className="font-medium">{document.title}</span>
                     <p className="text-xs text-zinc-500">{document.fileName}</p>
                     {document.description && <p className="text-xs text-zinc-500">{document.description}</p>}
-                    {document.deliverable && <Badge tone="brand">Livrable</Badge>}
+                    {document.deliverable && (
+                      <Badge tone={locked(document) ? "green" : "brand"}>
+                        Livrable{locked(document) ? ` ${DELIVERABLE_STATUS_LABELS[document.deliverable.status].toLowerCase()} — verrouillé` : ""}
+                      </Badge>
+                    )}
                   </td>
                   <td><RefBadge item={document.category} /></td>
                   <td>
@@ -180,6 +189,7 @@ export default async function ProjectDocumentsPage({ searchParams, params }: Pag
                               </div>
                             </div>
                           </ActionForm>
+                          {!locked(document) && (
                           <form action={deleteDocument.bind(null, project.id, document.id)} className="border-t border-zinc-100 pt-3">
                             <SubmitButton
                               className="btn btn-danger"
@@ -189,6 +199,7 @@ export default async function ProjectDocumentsPage({ searchParams, params }: Pag
                               Supprimer
                             </SubmitButton>
                           </form>
+                          )}
                         </div>
                       </details>
                     )}

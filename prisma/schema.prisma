@@ -69,6 +69,7 @@ model Team {
 
   members              TeamMember[]
   diligencesToValidate Diligence[] @relation("DiligenceValidatorTeam")
+  deliverablesToValidate Deliverable[] @relation("DeliverableValidatorTeam")
 
   @@index([leaderId])
 }
@@ -152,6 +153,8 @@ model User {
   projectsLed      Project[]  @relation("ProjectLead")
   projectsCreated  Project[]  @relation("ProjectCreator")
   teamsLed         Team[]       @relation("TeamLeader")
+  deliverablesToValidate Deliverable[] @relation("DeliverableValidator")
+  deliverablesValidated  Deliverable[] @relation("DeliverableValidatedBy")
   notificationDeliveries NotificationDelivery[]
   /// Familles d'alertes pour lesquelles la personne ne veut pas de courriel (hors critiques)
   emailMutedFamilies String[]   @default([])
@@ -766,6 +769,7 @@ model Diligence {
 
   contributions    DiligenceContribution[]
   deadlineRequests DiligenceDeadlineRequest[]
+  requiredDeliverables Deliverable[] @relation("DiligenceRequiredDeliverables")
   documents        Document[]
 
   @@index([projectId, dueDate])
@@ -989,10 +993,12 @@ model TeamsChannel {
 
 // ─── Livrables ──────────────────────────────────────────────────────────────
 
+/// Circuit du livrable (SF-07) : LIVRE vaut « soumis à validation »
 enum DeliverableStatus {
   PREVU
   EN_COURS
   LIVRE
+  A_CORRIGER
   VALIDE
   ANNULE
 }
@@ -1012,13 +1018,30 @@ model Deliverable {
   /// Élément de planning qui produit ce livrable
   workItemId  String?
   workItem    WorkItem?         @relation(fields: [workItemId], references: [id], onDelete: SetNull)
-  /// Document déposé correspondant
+  /// Document déposé correspondant : toujours la dernière version
   documentId  String?           @unique
   document    Document?         @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  /// Validateur interne distinct du responsable, ou comité (exclusifs)
+  validatorId     String?
+  validator       User?   @relation("DeliverableValidator", fields: [validatorId], references: [id], onDelete: SetNull)
+  validatorTeamId String?
+  validatorTeam   Team?   @relation("DeliverableValidatorTeam", fields: [validatorTeamId], references: [id], onDelete: SetNull)
+  submittedAt     DateTime?
+  validatedAt     DateTime?
+  validatedById   String?
+  validatedBy     User?   @relation("DeliverableValidatedBy", fields: [validatedById], references: [id], onDelete: SetNull)
+  /// Motif du dernier retour « À corriger », de la réouverture ou de l'annulation
+  reviewComment   String?
+  /// Diligence dont la soumission attend la validation de ce livrable (SF-06)
+  diligenceId     String?
+  diligence       Diligence? @relation("DiligenceRequiredDeliverables", fields: [diligenceId], references: [id], onDelete: SetNull)
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
   @@index([projectId, dueDate])
+  @@index([validatorId])
+  @@index([validatorTeamId])
+  @@index([diligenceId])
 }
 
 // ─── Gestion documentaire ───────────────────────────────────────────────────
