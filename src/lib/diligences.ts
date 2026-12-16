@@ -63,6 +63,20 @@ export const TRANSITIONS: Record<DiligenceStatusCode, Transition[]> = {
   ANNULEE: [{ to: "A_FAIRE", label: "Réactiver", by: ["chef"], reason: "obligatoire" }],
 };
 
+/**
+ * Statuts dans lesquels contributions, pondérations et avancements sont figés : pendant
+ * l'examen du validateur, puis une fois la diligence validée, clôturée ou annulée.
+ * Une modification passe par un retour « À corriger » ou une réouverture motivée.
+ */
+const FROZEN_STATUSES: string[] = [
+  DILIGENCE_STATUS.ACHEVEE_VALIDATION,
+  DILIGENCE_STATUS.VALIDEE,
+  DILIGENCE_STATUS.CLOTUREE,
+  DILIGENCE_STATUS.ANNULEE,
+];
+
+export const contributionsFrozen = (statusCode: string) => FROZEN_STATUSES.includes(statusCode);
+
 export const diligenceInclude = {
   owner: true,
   validator: true,

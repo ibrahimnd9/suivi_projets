@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import {
   availableTransitions,
   canUpdateDiligence,
+  contributionsFrozen,
   diligenceInclude,
   diligenceRoles,
   needsValidator,
@@ -63,6 +64,7 @@ export async function saveContribution(diligenceId: string, _: FormState, formDa
   if (!ctx.roles.responsable && !ctx.roles.lead) {
     return { error: "Seuls le responsable principal et le chef de projet répartissent les contributions." };
   }
+  if (contributionsFrozen(ctx.diligence.status.code)) return { error: "La diligence est en validation ou clôturée : ses contributions sont figées." };
   const parsed = contributionSchema.safeParse({
     userId: formData.get("userId") ?? "",
     weight: formData.get("weight") ?? 0,
@@ -115,10 +117,53 @@ export async function saveContribution(diligenceId: string, _: FormState, formDa
   return { success: "Contribution enregistrée." };
 }
 
+/** Modifie la part d'une contribution existante, pour répartir la diligence entre intervenants. */
+export async function setContributionWeight(
+  diligenceId: string,
+  contributionId: string,
+  _: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const ctx = await context(diligenceId);
+  if ("error" in ctx) return { error: ctx.error };
+  if (!ctx.roles.responsable && !ctx.roles.lead) {
+    return { error: "Seuls le responsable principal et le chef de projet répartissent les contributions." };
+  }
+  if (contributionsFrozen(ctx.diligence.status.code)) {
+    return { error: "La diligence est en validation ou clôturée : ses contributions sont figées." };
+  }
+  const contribution = ctx.diligence.contributions.find((c) => c.id === contributionId);
+  if (!contribution) return { error: "Contribution introuvable." };
+
+  const parsed = z.coerce.number().min(0, "Pondération invalide.").max(100, "Pondération invalide.").safeParse(formData.get("weight"));
+  if (!parsed.success) return { error: "Pondération invalide : saisir une valeur entre 0 et 100." };
+  const weight = parsed.data;
+  const others = ctx.diligence.contributions.filter((c) => c.id !== contributionId);
+  if (weightTotal([...others, { weight }]) > 100) {
+    return { error: `La somme des pondérations dépasserait 100 % (déjà ${weightTotal(others)} % répartis).` };
+  }
+
+  await db.diligenceContribution.update({ where: { id: contributionId }, data: { weight } });
+  const progress = await refreshDiligenceProgress(diligenceId);
+  await audit({
+    actor: ctx.user,
+    action: "UPDATE",
+    entity: "Diligence",
+    entityId: diligenceId,
+    entityLabel: ctx.diligence.title,
+    field: `Pondération — ${label(contribution.user)}`,
+    oldValue: `${Number(contribution.weight)} %`,
+    newValue: `${weight} %`,
+  });
+  refresh(ctx.project.id, diligenceId);
+  return { success: `Part enregistrée. Avancement consolidé : ${progress} %.` };
+}
+
 export async function deleteContribution(diligenceId: string, contributionId: string) {
   const ctx = await context(diligenceId);
   if ("error" in ctx) return;
   if (!ctx.roles.responsable && !ctx.roles.lead) return;
+  if (contributionsFrozen(ctx.diligence.status.code)) return;
   const contribution = ctx.diligence.contributions.find((c) => c.id === contributionId);
   if (!contribution) return;
 
@@ -151,8 +196,8 @@ export async function updateContribution(
   if (!mine && !ctx.roles.responsable && !ctx.roles.lead) {
     return { error: "Vous ne pouvez mettre à jour que votre propre contribution." };
   }
-  if (["VALIDEE", "CLOTUREE", "ANNULEE"].includes(ctx.diligence.status.code)) {
-    return { error: "Cette diligence est clôturée : son avancement n’est plus modifiable." };
+  if (contributionsFrozen(ctx.diligence.status.code)) {
+    return { error: "La diligence est en validation ou clôturée : son avancement n’est plus modifiable." };
   }
 
   const parsed = z
@@ -212,10 +257,12 @@ export async function changeStatus(diligenceId: string, _: FormState, formData: 
     return { error: "Un motif est obligatoire pour cette décision." };
   }
 
-  if (target === "ACHEVEE_VALIDATION") {
+  // Les conditions de soumission sont revérifiées à la validation : aucune validation implicite.
+  if (target === "ACHEVEE_VALIDATION" || target === "VALIDEE") {
     const blockers = submissionBlockers(ctx.diligence);
     if (blockers.length > 0) {
-      return { error: `Soumission impossible : ${blockers.join(" ")}` };
+      const verb = target === "VALIDEE" ? "Validation" : "Soumission";
+      return { error: `${verb} impossible : ${blockers.join(" ")}` };
     }
   }
 

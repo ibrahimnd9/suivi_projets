@@ -33,7 +33,7 @@ function DiligenceFields({
     proofUrl: string | null;
     meetingId: string | null;
   };
-  statuses: { id: string; label: string; isDefault: boolean }[];
+  statuses: { id: string; label: string }[];
   priorities: { id: string; label: string }[];
   people: { id: string; label: string }[];
   meetings: { id: string; label: string }[];
@@ -77,18 +77,13 @@ function DiligenceFields({
         <label className="label">Date d’échéance</label>
         <input name="dueDate" type="date" defaultValue={asInputDate(values?.dueDate ?? null)} className="input" />
       </div>
-      <div>
-        <label className="label">Statut *</label>
-        <select
-          name="statusId"
-          defaultValue={values?.statusId ?? statuses.find((s) => s.isDefault)?.id ?? statuses[0]?.id}
-          className="input"
-        >
-          {statuses.map((s) => (
-            <option key={s.id} value={s.id}>{s.label}</option>
-          ))}
-        </select>
-      </div>
+      {values && (
+        <div>
+          <label className="label">Statut</label>
+          <p className="input bg-zinc-50 text-zinc-600">{statuses.find((s) => s.id === values.statusId)?.label ?? "—"}</p>
+          <p className="mt-1 text-xs text-zinc-500">Il évolue par le circuit de validation, depuis la fiche de la diligence.</p>
+        </div>
+      )}
       <div>
         <label className="label">Priorité</label>
         <select name="priorityId" defaultValue={values?.priorityId ?? ""} className="input">
@@ -136,7 +131,7 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
       include: { owner: true, validator: true, status: true, priority: true, meeting: true, contributions: true },
       orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
     }),
-    db.refItem.findMany({ where: { kind: "DILIGENCE_STATUS", active: true }, orderBy: { sortOrder: "asc" } }),
+    db.refItem.findMany({ where: { kind: "DILIGENCE_STATUS" }, orderBy: { sortOrder: "asc" } }),
     db.refItem.findMany({ where: { kind: "PRIORITY", active: true }, orderBy: { sortOrder: "asc" } }),
     db.meeting.findMany({ where: { projectId: id }, orderBy: { date: "desc" } }),
   ]);
@@ -144,7 +139,7 @@ export default async function ProjectDiligencesPage({ params }: PageProps<"/proj
   const now = new Date();
   const people = project.members.map((m) => ({ id: m.userId, label: displayName(m.user) }));
   const meetingOptions = meetings.map((m) => ({ id: m.id, label: `${formatDate(m.date)} — ${m.subject}` }));
-  const statusOptions = statuses.map((s) => ({ id: s.id, label: s.label, isDefault: s.isDefault }));
+  const statusOptions = statuses.map((s) => ({ id: s.id, label: s.label }));
   const priorityOptions = priorities.map((p) => ({ id: p.id, label: p.label }));
 
   const isDone = (d: (typeof diligences)[number]) => (d.status.meta as { done?: boolean } | null)?.done === true;

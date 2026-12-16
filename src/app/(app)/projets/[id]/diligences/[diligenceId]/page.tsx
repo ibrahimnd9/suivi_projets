@@ -6,6 +6,7 @@ import { getVisibleProject } from "@/lib/projects";
 import {
   availableTransitions,
   canUpdateDiligence,
+  contributionsFrozen,
   diligenceInclude,
   diligenceRoles,
   isLate,
@@ -25,6 +26,7 @@ import {
   deleteContribution,
   requestDeadline,
   saveContribution,
+  setContributionWeight,
   setValidator,
   updateContribution,
   uploadProof,
@@ -58,6 +60,9 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
   const pendingRequest = diligence.deadlineRequests.find((r) => r.status === "EN_ATTENTE");
   const mine = diligence.contributions.find((c) => c.userId === user.id);
   const closed = ["VALIDEE", "CLOTUREE", "ANNULEE"].includes(diligence.status.code);
+  // Contributions figées pendant l'examen du validateur et après clôture.
+  const frozen = contributionsFrozen(diligence.status.code);
+  const manages = (roles.responsable || roles.lead) && !frozen;
 
   const history = await db.auditLog.findMany({
     where: { entity: "Diligence", entityId: diligenceId },
@@ -142,7 +147,7 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
                     <th>Échéance</th>
                     <th>Avancement</th>
                     <th>Dernier point</th>
-                    {(roles.responsable || roles.lead) && <th />}
+                    {manages && <th />}
                   </tr>
                 </thead>
                 <tbody>
@@ -153,13 +158,34 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
                         {contribution.description && <p className="text-xs text-zinc-500">{contribution.description}</p>}
                         {!contribution.required && <span className="text-xs text-zinc-400">facultative</span>}
                       </td>
-                      <td className="whitespace-nowrap">{Number(contribution.weight)} %</td>
+                      <td className="whitespace-nowrap">
+                        {manages ? (
+                          <ActionForm
+                            action={setContributionWeight.bind(null, diligence.id, contribution.id)}
+                            submitLabel="OK"
+                            className="flex items-center gap-2"
+                          >
+                            <input
+                              name="weight"
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.01"
+                              defaultValue={Number(contribution.weight)}
+                              aria-label={`Part de ${displayName(contribution.user)} (%)`}
+                              className="input w-20 px-2 py-1"
+                            />
+                          </ActionForm>
+                        ) : (
+                          `${Number(contribution.weight)} %`
+                        )}
+                      </td>
                       <td className="whitespace-nowrap">{formatDate(contribution.dueDate)}</td>
                       <td className="w-40">
                         <ProgressBar value={Number(contribution.progress)} />
                       </td>
                       <td className="text-xs text-zinc-600">{contribution.comment ?? "—"}</td>
-                      {(roles.responsable || roles.lead) && (
+                      {manages && (
                         <td className="text-right">
                           <form action={deleteContribution.bind(null, diligence.id, contribution.id)}>
                             <SubmitButton
@@ -178,7 +204,7 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
               </table>
             )}
 
-            {mine && !closed && (
+            {mine && !frozen && (
               <div className="mt-5 rounded-xl border border-brand-100 bg-brand-50/40 p-4">
                 <h3 className="mb-3 text-sm font-semibold text-brand-800">Ma contribution</h3>
                 <ActionForm
@@ -207,7 +233,7 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
               </div>
             )}
 
-            {(roles.responsable || roles.lead) && assignable.length > 0 && (
+            {manages && assignable.length > 0 && (
               <details className="mt-5">
                 <summary className="cursor-pointer list-none text-sm font-semibold text-brand-700">
                   + Confier une contribution

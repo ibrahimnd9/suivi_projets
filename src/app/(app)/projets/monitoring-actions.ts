@@ -8,7 +8,7 @@ import { canEditProject } from "@/lib/auth/permissions";
 import { audit, auditChanges } from "@/lib/audit";
 import { KpiDirection, KpiFrequency, RiskKind, RiskStatus } from "@/generated/prisma/enums";
 import { RISK_STATUS_LABELS } from "@/lib/monitoring";
-import { ensureOwnerContribution, refreshDiligenceProgress } from "@/lib/diligences";
+import { DILIGENCE_STATUS, ensureOwnerContribution, refreshDiligenceProgress } from "@/lib/diligences";
 import type { FormState } from "@/components/ui";
 
 const optionalId = z
@@ -204,8 +204,6 @@ const diligenceSchema = z.object({
   validatorId: optionalId,
   issuedAt: optionalDate,
   dueDate: optionalDate,
-  closedAt: optionalDate,
-  statusId: z.string().min(1, "Statut requis."),
   priorityId: optionalId,
   comment: optionalText,
   proofUrl: optionalText,
@@ -270,12 +268,12 @@ export async function saveDiligence(
   if ("error" in context) return { error: context.error };
   const parsed = diligenceSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
+  // Le statut et la date de clôture ne se saisissent pas ici : ils suivent le circuit de
+  // validation (changeStatus), seul garant des transitions et des conditions de soumission.
   const data = parsed.data;
-
-  const status = await db.refItem.findUnique({ where: { id: data.statusId } });
-  const done = (status?.meta as { done?: boolean } | null)?.done === true;
-  if (done && !data.closedAt) data.closedAt = new Date();
-  if (!done) data.closedAt = null;
+  if (data.validatorId && data.validatorId === data.ownerId) {
+    return { fieldErrors: { validatorId: ["Le validateur doit être distinct du responsable principal."] } };
+  }
 
   if (diligenceId) {
     const before = await db.diligence.findUnique({ where: { id: diligenceId }, include: diligenceInclude });
@@ -290,7 +288,12 @@ export async function saveDiligence(
     await ensureOwnerContribution(diligenceId, after.ownerId);
     await refreshDiligenceProgress(diligenceId);
   } else {
-    const created = await db.diligence.create({ data: { ...data, projectId } });
+    // Toute diligence entre dans le circuit par « À faire ».
+    const initial = await db.refItem.findUnique({
+      where: { kind_code: { kind: "DILIGENCE_STATUS", code: DILIGENCE_STATUS.A_FAIRE } },
+    });
+    if (!initial) return { error: "Statut initial « À faire » absent du référentiel." };
+    const created = await db.diligence.create({ data: { ...data, projectId, statusId: initial.id } });
     await audit({ actor: context.user, action: "CREATE", entity: "Diligence", entityId: created.id, entityLabel: created.title });
     // Le responsable principal porte 100 % tant qu'aucune contribution n'est répartie.
     await ensureOwnerContribution(created.id, created.ownerId);

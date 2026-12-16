@@ -9,7 +9,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | Lot | Contenu | Exigences | État |
 |---|---|---|---|
 | 1 | Téléversement, stockage, contrôles, rattachements documentaires | SF-01 | Développé, **à déployer** |
-| 2 | Mise à jour autonome des diligences, contributions, validation | SF-06 bis, SF-06, SF-04 (socle) | Développé, **à recetter** |
+| 2 | Mise à jour autonome des diligences, contributions, validation | SF-06 bis, SF-06, SF-04 (socle) | Recetté en local et corrigé (A6 à A9), **à déployer** |
 | 3 | Comptes externes, organismes, cloisonnement | SF-02 | À faire |
 | 4 | Moteur de notification serveur, courriel, Teams | SF-03 | À faire |
 | 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | À faire |
@@ -25,7 +25,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | SF-03 Notifications, alertes et escalades | P0 | Partiel | Moteur serveur, courriel, Teams, journal d'envoi (lot 4) |
 | SF-04 Affectations multiples, équipes et comités | P0 | Partiel | Contributions pondérées livrées ; référentiel d'équipes et de comités au lot 5 |
 | SF-05 Ordonnancement hiérarchique | P0 | À corriger | Lot 5 |
-| SF-06 / 06 bis Diligences, statuts, validation | P0 | Corrigé | Blocage des livrables requis à la soumission, lié au lot 6 |
+| SF-06 / 06 bis Diligences, statuts, validation | P0 | Corrigé, recetté en local | Recette sur le serveur ; blocage des livrables requis à la soumission, lié au lot 6 |
 | SF-07 Livrables et validation documentaire | P1 | Partiel | Lot 6 |
 | SF-08 Tableaux de bord et reporting | P1 | Partiel | Lot 6 |
 | SF-09 PTBA et articulation budgétaire | P1 | Partiel | Liaison PTBA ↔ projets (lot 6) |
@@ -98,6 +98,60 @@ systématique par l'administrateur que le cahier veut supprimer.
 contributeur et validateur disposent chacun des actions qui les concernent, contrôlées côté serveur
 à chaque appel.
 
+### A6 — Validation possible hors circuit (SF-06)
+
+**Constat (recette du 16/12/2026).** Le formulaire général de la diligence (onglet Diligences,
+« Modifier ») proposait encore le champ Statut. Le chef de projet a passé une diligence de « À faire »
+à « Validée » en un clic : sans validateur alors que la responsable est une utilisatrice ordinaire,
+à 0 % d'avancement et sans soumission. Le circuit et les conditions de soumission étaient contournés.
+
+**Cause racine.** `saveDiligence` (`monitoring-actions.ts`) enregistrait le `statusId` reçu sans
+passer par les transitions de `src/lib/diligences.ts`.
+
+**Correction.** Le statut n'est plus un champ du formulaire général : il est affiché en lecture seule
+et ne change que par le circuit. Toute nouvelle diligence entre par « À faire ». Le même formulaire
+refuse désormais un validateur identique au responsable principal, comme la fiche de la diligence.
+
+### A7 — Contributions modifiables pendant et après la validation (SF-06 bis)
+
+**Constat.** Sur une diligence validée, le chef de projet a retiré la contribution du responsable :
+l'avancement consolidé est retombé à 0 % alors que le statut restait « Validée ». Le même défaut
+permettait, pendant l'examen du validateur, de baisser l'avancement d'une diligence déjà soumise ;
+la validation ne revérifiait pas les conditions.
+
+**Correction.** Contributions, pondérations et avancements sont figés dès la soumission (« Achevée —
+en attente de validation ») et après validation, clôture ou annulation ; une modification passe
+par un retour « À corriger » ou une réouverture motivée. Contrôle côté serveur sur chaque action,
+formulaires masqués à l'écran. Les conditions de soumission sont revérifiées au moment de valider.
+
+### A8 — Diligence suspendue comptée en retard (SF-06, SF-03)
+
+**Constat.** Une diligence suspendue dont l'échéance était dépassée n'apparaissait pas en retard dans
+l'onglet Diligences, mais comptait dans la synthèse du projet, le score de santé et les rapports, et
+le moteur d'alertes envoyait « Diligence en retard » à la responsable et au chef de projet.
+
+**Cause racine.** Deux règles coexistaient : `isLate` (lot 2, tient compte de la suspension) et
+`isDiligenceLate` (`src/lib/monitoring.ts`, antérieure), qui l'ignorait.
+
+**Correction.** `isDiligenceLate` applique la même règle : la suspension arrête le décompte.
+
+### A9 — Répartition des contributions impossible et reprise incomplète (SF-04, SF-06 bis)
+
+**Constats.**
+1. Le responsable porte 100 % à la création. Pour associer un contributeur, il fallait baisser
+   sa propre part, ce que l'écran ne permettait pas : tout ajout était refusé (« dépasserait
+   100 % »), sauf à retirer sa propre contribution et perdre son avancement.
+2. Les diligences antérieures au lot 2 n'avaient aucune contribution. Leur responsable ne pouvait
+   ni saisir d'avancement ni soumettre, et une diligence « Réalisée » reprise en « Validée »
+   affichait 0 %.
+
+**Corrections.**
+1. La part de chaque contribution se modifie directement dans le tableau des contributions
+   (responsable principal et chef de projet), avec le même contrôle du total et une trace au journal.
+2. La reprise de l'initialisation donne au responsable une contribution unique à 100 %, achevée si
+   la diligence est validée ou clôturée. Elle ne touche que les diligences sans contribution et peut
+   être rejouée sans effet.
+
 ## Ce qui a été livré au lot 2
 
 - **Circuit de statut** conforme au § SF-06 : À faire → En cours → Achevée en attente de validation →
@@ -132,6 +186,9 @@ contributeur et validateur disposent chacun des actions qui les concernent, cont
 | T07 — Validation d'une diligence | 12/11/2026 | Cycle complet joué avec deux comptes. Une utilisatrice ordinaire, responsable principale, a démarré la diligence, saisi 60 % puis 100 % d'avancement, déposé un justificatif de 1,8 Mo et soumis à validation — sans aucun droit de chef de projet. La soumission à 60 % a été refusée avec la liste des éléments manquants. Le validateur a été notifié, a retourné la diligence avec un motif obligatoire, puis l'a validée après resoumission. La responsable n'a jamais eu accès aux actions de validation. Historique complet par acteur. |
 | T05 — Affectation multiple (partiel) | 12/11/2026 | Contribution du responsable créée automatiquement à 100 % ; pondération cumulée contrôlée à l'ajout ; avancement consolidé recalculé à chaque saisie. Équipes et comités au lot 5. |
 | Report d'échéance | 12/11/2026 | Demande motivée enregistrée « En attente », approbation du chef de projet, échéance passée du 16/11 au 04/12/2026 et décision tracée. |
+| Recette lot 2 — T07 rejoué | 16/12/2026 | Base locale, cinq comptes (chef de projet, responsable, contributeur, validatrice, membre sans rôle). Cycle complet conforme : refus de soumission à 60 %, validateur désigné et notifié, justificatif de 1,8 Mo déposé, retour « À corriger » motivé, resoumission, validation ; journal complet par acteur. Le membre sans rôle ne voit aucune action et sa requête rejouée à la main est refusée par le serveur. Anomalies A6 à A9 relevées. |
+| Recette lot 2 — reprise des statuts | 16/12/2026 | Base dans l'état d'avant le lot 2, cinq diligences historiques : migration et initialisation de production appliquées. Non démarrée → À faire, En attente → Bloquée, Réalisée → Validée ; anciens statuts désactivés et non supprimés ; un seul statut par défaut. Contributions reprises (A9), deuxième passage sans effet. |
+| Non-régression lot 2 | 16/12/2026 | Après corrections : pas de champ Statut au formulaire général, validateur = responsable refusé, part du responsable ramenée à 60 % puis contributeur à 40 % (50 % refusé), soumission refusée tant que le contributeur n'a pas fini, avancement figé pendant la validation (requête rejouée refusée côté serveur), retrait de contribution impossible après validation, diligence suspendue échue hors du compte des retards. |
 | T02, T03, T04, T06, T08 à T11 | — | À exécuter après les lots correspondants. |
 
 ## Points à confirmer (§ 14 du cahier)

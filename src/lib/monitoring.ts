@@ -82,11 +82,16 @@ export function riskLevel(probability: number, impact: number) {
 
 export const isRiskOpen = (status: RiskStatus) => status !== "CLOS" && status !== "MAITRISE";
 
-/** Une diligence est en retard si l'échéance est passée et qu'elle n'est ni réalisée ni annulée. */
+/**
+ * Une diligence est en retard si l'échéance est passée, qu'elle n'est ni terminée ni annulée,
+ * et qu'elle n'est pas suspendue : la suspension arrête le décompte (même règle que
+ * `isLate` dans `lib/diligences`, utilisée par l'onglet Diligences et « Mes actions »).
+ */
 export function isDiligenceLate(
-  diligence: { dueDate: Date | null; status: { meta: unknown } },
+  diligence: { dueDate: Date | null; suspendedAt: Date | null; status: { meta: unknown } },
   now = new Date(),
 ) {
+  if (diligence.suspendedAt) return false;
   const meta = diligence.status.meta as { done?: boolean } | null;
   return !!diligence.dueDate && diligence.dueDate < now && meta?.done !== true;
 }

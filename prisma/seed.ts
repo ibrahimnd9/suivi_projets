@@ -181,6 +181,30 @@ async function main() {
     if (moved.count > 0) console.log(`Statut ${from} → ${to} : ${moved.count} diligence(s) reprises.`);
   }
 
+  // Diligences antérieures au lot 2 : sans contribution, leur responsable ne pouvait ni saisir
+  // d'avancement ni soumettre, et une diligence « Réalisée » reprise en « Validée » affichait 0 %.
+  // Le responsable principal reçoit la contribution unique à 100 %, achevée si la diligence l'est.
+  const orphans = await db.diligence.findMany({
+    where: { ownerId: { not: null }, contributions: { none: {} } },
+    select: { id: true, ownerId: true, closedAt: true, status: { select: { code: true } } },
+  });
+  for (const diligence of orphans) {
+    const done = diligence.status.code === "VALIDEE" || diligence.status.code === "CLOTUREE";
+    await db.diligenceContribution.create({
+      data: {
+        diligenceId: diligence.id,
+        userId: diligence.ownerId!,
+        weight: 100,
+        progress: done ? 100 : 0,
+        doneAt: done ? (diligence.closedAt ?? new Date()) : null,
+        required: true,
+        description: "Réalisation de la diligence",
+      },
+    });
+    await db.diligence.update({ where: { id: diligence.id }, data: { progress: done ? 100 : 0 } });
+  }
+  if (orphans.length > 0) console.log(`Contributions reprises : ${orphans.length} diligence(s).`);
+
   // Organisation minimale
   const dg = await db.direction.upsert({
     where: { code: "DG" },
