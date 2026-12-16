@@ -4,6 +4,7 @@ import { can, isExternal } from "@/lib/auth/permissions";
 import { visibleProjectsWhere } from "@/lib/projects";
 import { csvResponse, decimal } from "@/lib/export";
 import { WORK_ITEM_LABELS } from "@/lib/planning-labels";
+import { buildTree, flattenTree, workItemInclude } from "@/lib/planning";
 import { RISK_STATUS_LABELS, kpiAchievement } from "@/lib/monitoring";
 
 /** Exports Excel (CSV) filtrés selon les droits de l'utilisateur. */
@@ -39,16 +40,20 @@ export async function GET(_: Request, { params }: RouteContext<"/api/export/[jeu
     }
 
     case "planning": {
+      // Ordre et numérotation du planning (SF-05), projet par projet.
       const items = await db.workItem.findMany({
         where: { projectId: { in: projectIds } },
-        include: { project: { select: { code: true } }, owner: true, status: true },
-        orderBy: [{ projectId: "asc" }, { sortOrder: "asc" }],
+        include: { ...workItemInclude, project: { select: { code: true } } },
       });
+      const byProject = Map.groupBy(items, (i) => i.projectId);
+      const rows = [...byProject.values()]
+        .sort((a, b) => a[0].project.code.localeCompare(b[0].project.code))
+        .flatMap((list) => flattenTree(buildTree(list)).map((node) => ({ node, code: list[0].project.code })));
       return csvResponse(
         "planning",
-        ["Projet", "Niveau", "Intitulé", "Responsable", "Statut", "Début", "Fin", "Avancement %", "Temps prévu (h)"],
-        items.map((i) => [
-          i.project.code, WORK_ITEM_LABELS[i.kind], i.name, i.owner ? displayName(i.owner) : "", i.status?.label,
+        ["Projet", "N°", "Niveau", "Intitulé", "Responsable", "Statut", "Début", "Fin", "Avancement %", "Temps prévu (h)"],
+        rows.map(({ node: i, code }) => [
+          code, i.code, WORK_ITEM_LABELS[i.kind], i.name, i.owner ? displayName(i.owner) : "", i.status?.label,
           i.startDate, i.endDate, decimal(i.progress), decimal(i.plannedHours),
         ]),
       );

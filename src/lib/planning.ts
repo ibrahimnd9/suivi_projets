@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import type { WorkItemKind } from "@/generated/prisma/enums";
+import { compareSiblings, SORT_STEP } from "@/lib/ordering";
 
 export { WORK_ITEM_LABELS, DEPENDENCY_LABELS } from "@/lib/planning-labels";
 
@@ -30,12 +31,13 @@ export const workItemInclude = {
 } satisfies Prisma.WorkItemInclude;
 
 export type WorkItemRow = Prisma.WorkItemGetPayload<{ include: typeof workItemInclude }>;
-export type WorkItemNode = WorkItemRow & { children: WorkItemNode[]; depth: number };
+/** `code` : numérotation hiérarchique affichée (1, 1.2, 1.2.3), dérivée de l'ordre des frères. */
+export type WorkItemNode = WorkItemRow & { children: WorkItemNode[]; depth: number; code: string };
 
 /** Construit l'arborescence à partir de la liste à plat. */
 export function buildTree(items: WorkItemRow[]): WorkItemNode[] {
   const nodes = new Map<string, WorkItemNode>();
-  for (const item of items) nodes.set(item.id, { ...item, children: [], depth: 0 });
+  for (const item of items) nodes.set(item.id, { ...item, children: [], depth: 0, code: "" });
   const roots: WorkItemNode[] = [];
   for (const node of nodes.values()) {
     const parent = node.parentId ? nodes.get(node.parentId) : undefined;
@@ -46,15 +48,28 @@ export function buildTree(items: WorkItemRow[]): WorkItemNode[] {
       roots.push(node);
     }
   }
-  const sort = (list: WorkItemNode[]) => {
-    list.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
-    for (const node of list) {
+  const sort = (list: WorkItemNode[], prefix: string) => {
+    list.sort(compareSiblings);
+    list.forEach((node, index) => {
       node.depth = node.parentId ? (nodes.get(node.parentId)?.depth ?? 0) + 1 : 0;
-      sort(node.children);
-    }
+      node.code = prefix ? `${prefix}.${index + 1}` : String(index + 1);
+      sort(node.children, node.code);
+    });
   };
-  sort(roots);
+  sort(roots, "");
   return roots;
+}
+
+/** Rang à donner à un nouvel élément : à la suite de ses frères. */
+export async function nextSortOrder(projectId: string, parentId: string | null) {
+  const last = await db.workItem.aggregate({ where: { projectId, parentId }, _max: { sortOrder: true } });
+  return (last._max.sortOrder ?? 0) + SORT_STEP;
+}
+
+/** Libellés numérotés des éléments d'un projet, dans l'ordre du planning (listes de choix). */
+export async function workItemOptions(projectId: string) {
+  const items = await db.workItem.findMany({ where: { projectId }, include: workItemInclude });
+  return flattenTree(buildTree(items)).map((node) => ({ id: node.id, label: `${node.code} ${node.name}`, node }));
 }
 
 /** Parcours en profondeur, dans l'ordre d'affichage. */

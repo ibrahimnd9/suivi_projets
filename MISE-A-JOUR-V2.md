@@ -84,8 +84,15 @@ Administration → Paramètres.
 (`work-item-form.tsx`, champ caché). Tous les éléments ayant le même rang, l'affichage retombe sur
 un tri alphabétique du libellé, d'où « Phase 1, Phase 10, Phase 2 ».
 
-**Correction prévue (lot 5).** Rang attribué automatiquement à la création, tri naturel des nombres
-contenus dans les libellés, numérotation hiérarchique et réordonnancement par glisser-déposer.
+**Correction (lot 5).** Le champ caché est supprimé : le rang est attribué par le serveur, à la suite
+des éléments de même rattachement, et un élément qui change de rattachement prend place à la fin de
+ses nouveaux frères. À rang égal, le tri est naturel (« Phase 2 » avant « Phase 10 », sans tenir
+compte des accents ni de la casse). Numérotation hiérarchique (1, 1.2, 1.2.3) dans le planning, le
+Gantt, la RACI, le rapport de projet, l'export et les listes de choix du budget, des livrables et
+des jalons. Réordonnancement par glisser-déposer entre éléments de même niveau, avec des boutons ↑/↓
+qui offrent la même fonction au clavier ; chaque changement d'ordre est journalisé. La reprise de
+l'initialisation renumérote les plannings existants dans l'ordre naturel, sans toucher un groupe
+déjà ordonné.
 
 ### A5 — Mise à jour des diligences réservée aux responsables de projet (SF-06 bis)
 

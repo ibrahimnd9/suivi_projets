@@ -80,7 +80,10 @@ export default async function ProjectRaciPage({ params }: PageProps<"/projets/[i
                   <tr key={row.id}>
                     <td>
                       <div style={{ paddingLeft: `${row.depth * 16}px` }}>
-                        <span className={row.children.length > 0 ? "font-semibold text-brand-800" : ""}>{row.name}</span>
+                        <span className={row.children.length > 0 ? "font-semibold text-brand-800" : ""}>
+                          <span className="mr-1.5 font-mono text-xs text-zinc-400">{row.code}</span>
+                          {row.name}
+                        </span>
                         <p className="text-xs text-zinc-400">{WORK_ITEM_LABELS[row.kind]}</p>
                       </div>
                     </td>

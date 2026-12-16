@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { workItemOptions } from "@/lib/planning";
 import { requireUser } from "@/lib/auth/session";
 import { canEditProject } from "@/lib/auth/permissions";
 import { getVisibleProject } from "@/lib/projects";
@@ -103,13 +104,14 @@ export default async function ProjectBudgetPage({ params }: PageProps<"/projets/
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     }),
     db.refItem.findMany({ where: { kind: "BUDGET_NATURE", active: true }, orderBy: { sortOrder: "asc" } }),
-    db.workItem.findMany({ where: { projectId: id }, orderBy: { sortOrder: "asc" } }),
+    workItemOptions(id),
   ]);
 
   const totals = budgetTotals(lines);
   const planned = project.budgetPlanned === null ? null : Number(project.budgetPlanned);
   const natureOptions = natures.map((n) => ({ id: n.id, label: n.label }));
-  const workItemOptions = workItems.map((w) => ({ id: w.id, label: w.name }));
+  // Libellés numérotés, dans l’ordre du planning (SF-05).
+  const workItemChoices = workItems.map((w) => ({ id: w.id, label: w.label }));
 
   // Ventilation par nature de dépense
   const byNature = natures
@@ -170,7 +172,7 @@ export default async function ProjectBudgetPage({ params }: PageProps<"/projets/
           <summary className="cursor-pointer list-none font-semibold text-brand-800">+ Ajouter une ligne budgétaire</summary>
           <div className="mt-4">
             <ActionForm action={saveBudgetLine.bind(null, project.id, null)} submitLabel="Ajouter" resetOnSuccess>
-              <BudgetFields natures={natureOptions} workItems={workItemOptions} />
+              <BudgetFields natures={natureOptions} workItems={workItemChoices} />
             </ActionForm>
           </div>
         </details>
@@ -218,7 +220,7 @@ export default async function ProjectBudgetPage({ params }: PageProps<"/projets/
                           <summary className="btn btn-secondary cursor-pointer list-none px-2 py-1 text-xs">Modifier</summary>
                           <div className="absolute right-0 z-10 mt-2 w-[min(46rem,85vw)] space-y-4 rounded-xl border border-zinc-200 bg-white p-4 text-left shadow-lg">
                             <ActionForm action={saveBudgetLine.bind(null, project.id, line.id)}>
-                              <BudgetFields values={line} natures={natureOptions} workItems={workItemOptions} />
+                              <BudgetFields values={line} natures={natureOptions} workItems={workItemChoices} />
                             </ActionForm>
                             <form action={deleteBudgetLine.bind(null, project.id, line.id)} className="border-t border-zinc-100 pt-3">
                               <SubmitButton className="btn btn-danger" pendingLabel="…" confirm={`Supprimer la ligne « ${line.label} » ?`}>

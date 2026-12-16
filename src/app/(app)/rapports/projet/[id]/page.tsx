@@ -126,7 +126,7 @@ export default async function ProjectReportPage({ params }: PageProps<"/rapports
             <tbody>
               {rows.slice(0, 25).map((row) => (
                 <tr key={row.id}>
-                  <td style={{ paddingLeft: `${row.depth * 14 + 16}px` }}>{row.name}</td>
+                  <td style={{ paddingLeft: `${row.depth * 14 + 16}px` }}>{row.code} {row.name}</td>
                   <td>{row.owner ? displayName(row.owner) : "—"}</td>
                   <td className={isLate(row, now) ? "font-semibold text-red-600" : ""}>{formatDate(row.endDate)}</td>
                   <td>{Math.round(Number(row.progress))} %</td>

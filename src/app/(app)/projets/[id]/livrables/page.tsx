@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 import { db } from "@/lib/db";
+import { workItemOptions } from "@/lib/planning";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { canEditProject } from "@/lib/auth/permissions";
 import { getVisibleProject } from "@/lib/projects";
@@ -123,7 +124,7 @@ export default async function ProjectDeliverablesPage({ params }: PageProps<"/pr
       include: { owner: true, workItem: true, document: true },
       orderBy: [{ dueDate: "asc" }],
     }),
-    db.workItem.findMany({ where: { projectId: id }, orderBy: { sortOrder: "asc" } }),
+    workItemOptions(id),
     db.document.findMany({ where: { projectId: id, next: null }, orderBy: { createdAt: "desc" } }),
   ]);
 
@@ -132,7 +133,8 @@ export default async function ProjectDeliverablesPage({ params }: PageProps<"/pr
   const people = project.members
     .filter((m) => m.user.profile !== "EXTERNE")
     .map((m) => ({ id: m.userId, label: displayName(m.user) }));
-  const workItemOptions = workItems.map((w) => ({ id: w.id, label: w.name }));
+  // Libellés numérotés, dans l’ordre du planning (SF-05).
+  const workItemChoices = workItems.map((w) => ({ id: w.id, label: w.label }));
   const documentOptions = documents.map((d) => ({ id: d.id, label: `${d.title} (v${d.version})` }));
   const isLate = (d: (typeof deliverables)[number]) =>
     !!d.dueDate && d.dueDate < now && d.status !== "VALIDE" && d.status !== "LIVRE" && d.status !== "ANNULE";
@@ -158,7 +160,7 @@ export default async function ProjectDeliverablesPage({ params }: PageProps<"/pr
           <summary className="cursor-pointer list-none font-semibold text-brand-800">+ Ajouter un livrable</summary>
           <div className="mt-4">
             <ActionForm action={saveDeliverable.bind(null, project.id, null)} submitLabel="Ajouter" resetOnSuccess>
-              <DeliverableFields people={people} workItems={workItemOptions} documents={documentOptions} />
+              <DeliverableFields people={people} workItems={workItemChoices} documents={documentOptions} />
             </ActionForm>
           </div>
         </details>
@@ -215,7 +217,7 @@ export default async function ProjectDeliverablesPage({ params }: PageProps<"/pr
                             <DeliverableFields
                               values={deliverable}
                               people={people}
-                              workItems={workItemOptions}
+                              workItems={workItemChoices}
                               documents={documentOptions}
                             />
                           </ActionForm>

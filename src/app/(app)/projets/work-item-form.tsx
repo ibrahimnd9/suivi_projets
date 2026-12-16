@@ -21,7 +21,6 @@ export type WorkItemValues = {
   endDate: string | null;
   progress: string;
   plannedHours: string | null;
-  sortOrder: number;
   assignees: string[];
 };
 
@@ -149,7 +148,6 @@ export function WorkItemForm({
             </select>
           </div>
         </div>
-        <input type="hidden" name="sortOrder" value={values?.sortOrder ?? 0} />
 
         {!compact && (
           <div className="sm:col-span-2">
