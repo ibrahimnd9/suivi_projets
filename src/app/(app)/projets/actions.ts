@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { refreshActivitiesOfProject } from "@/lib/ptba";
 import { displayName, requireUser } from "@/lib/auth/session";
 import { accessExpired, can, canEditProject, EXTERNAL_PROJECT_ROLES } from "@/lib/auth/permissions";
 import { audit, auditChanges } from "@/lib/audit";
@@ -246,6 +247,7 @@ export async function updateProject(projectId: string, _: FormState, formData: F
   if (roleError) return roleError;
 
   const after = await db.project.update({ where: { id: projectId }, data, include: withRefs });
+  if (Number(before.progress) !== Number(after.progress)) await refreshActivitiesOfProject(projectId);
 
   // Maintien de l'équipe : le chef et le responsable restent membres
   for (const [userId, role] of [

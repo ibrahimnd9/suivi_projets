@@ -4,7 +4,7 @@ import { requireUser, displayName } from "@/lib/auth/session";
 import { isExternal, PROJECT_ROLE_LABELS } from "@/lib/auth/permissions";
 import { getVisibleProject, projectFields } from "@/lib/projects";
 import { formatFieldValue } from "@/lib/custom-fields";
-import { auditAction } from "@/lib/audit-labels";
+import { auditAction, READ_ACTIONS } from "@/lib/audit-labels";
 import { isDiligenceLate, isRiskOpen, kpiAchievement, kpiState, riskLevel } from "@/lib/monitoring";
 import { milestoneState } from "@/lib/planning";
 import { Badge, formatAmount, formatDate, formatDateTime } from "@/components/ui";
@@ -19,7 +19,7 @@ export default async function ProjectSummaryPage({ params }: PageProps<"/projets
 
   const [fields, history, kpis, diligences, risks, milestones] = await Promise.all([
     projectFields(project),
-    db.auditLog.findMany({ where: { entity: "Projet", entityId: id }, orderBy: { createdAt: "desc" }, take: 8 }),
+    db.auditLog.findMany({ where: { entity: "Projet", entityId: id, action: { notIn: READ_ACTIONS } }, orderBy: { createdAt: "desc" }, take: 8 }),
     db.kpi.findMany({ where: { projectId: id }, include: { values: { orderBy: { period: "desc" }, take: 1 } } }),
     db.diligence.findMany({ where: { projectId: id }, include: { status: true } }),
     db.risk.findMany({ where: { projectId: id } }),

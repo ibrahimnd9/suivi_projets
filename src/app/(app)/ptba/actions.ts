@@ -159,8 +159,8 @@ const ACTIVITY_LABELS = {
   budgetServices: "Budget prestations",
   budgetInvestment: "Budget investissements",
   budgetOperating: "Budget fonctionnement",
-  committed: "Montant engagé",
-  paid: "Montant payé",
+  committed: "Montant engagé hors projets",
+  paid: "Montant payé hors projets",
 };
 
 const activityInclude = { owner: true, direction: true, priority: true, result: true } as const;
@@ -239,6 +239,11 @@ export async function saveActivity(
 
   const participantIds = (participants ?? "").split(",").map((v) => v.trim()).filter(Boolean);
 
+  // État avant modification, lu avant l'écriture pour que l'historique compare deux états distincts.
+  const before = activityId ? await db.ptbaActivity.findUnique({ where: { id: activityId }, include: activityInclude }) : null;
+  if (activityId && !before) return { error: "Activité introuvable." };
+  if (before && before.yearId !== data.yearId) return { error: "Une activité ne change pas d’exercice." };
+
   const activity = activityId
     ? await db.ptbaActivity.update({ where: { id: activityId }, data, include: activityInclude })
     : await db.ptbaActivity.create({ data, include: activityInclude });
@@ -252,16 +257,13 @@ export async function saveActivity(
     });
   }
 
-  if (activityId) {
-    const before = await db.ptbaActivity.findUnique({ where: { id: activityId }, include: activityInclude });
-    if (before) {
-      await auditChanges(
-        { actor: user, entity: "Activité PTBA", entityId: activityId, entityLabel: `${activity.code} — ${activity.name}` },
-        activityView(before),
-        activityView(activity),
-        ACTIVITY_LABELS,
-      );
-    }
+  if (activityId && before) {
+    await auditChanges(
+      { actor: user, entity: "Activité PTBA", entityId: activityId, entityLabel: `${activity.code} — ${activity.name}` },
+      activityView(before),
+      activityView(activity),
+      ACTIVITY_LABELS,
+    );
   } else {
     await audit({
       actor: user,

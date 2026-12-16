@@ -7,11 +7,14 @@ import { WORK_ITEM_LABELS } from "@/lib/planning-labels";
 import { buildTree, flattenTree, workItemInclude } from "@/lib/planning";
 import { RISK_STATUS_LABELS, kpiAchievement } from "@/lib/monitoring";
 import { recordAccess } from "@/lib/audit";
+import { activityBudget, activityInclude, computeActivityProgress, defaultPtbaYear, PTBA_ACTIVITY_STATUS_LABELS } from "@/lib/ptba";
+
+const round2 = (v: number) => Math.round(v * 100) / 100;
 
 type Viewer = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
 /** Exports Excel (CSV) filtrés selon les droits de l'utilisateur. */
-export async function GET(_: Request, { params }: RouteContext<"/api/export/[jeu]">) {
+export async function GET(request: Request, { params }: RouteContext<"/api/export/[jeu]">) {
   const user = await getCurrentUser();
   if (!user) return new Response("Non autorisé", { status: 401 });
   const { jeu } = await params;
@@ -21,7 +24,7 @@ export async function GET(_: Request, { params }: RouteContext<"/api/export/[jeu
     return new Response("Accès refusé", { status: 403 });
   }
 
-  const response = await dataset(jeu, user);
+  const response = await dataset(jeu, user, new URL(request.url).searchParams);
   if (response.ok) {
     // Traçabilité (SF-13) : qui a extrait quel jeu de données, et combien de lignes.
     await recordAccess({
@@ -43,9 +46,10 @@ const EXPORT_LABELS: Record<string, string> = {
   risques: "Risques",
   diligences: "Diligences",
   budget: "Budget",
+  ptba: "PTBA consolidé",
 };
 
-async function dataset(jeu: string, user: Viewer) {
+async function dataset(jeu: string, user: Viewer, params: URLSearchParams) {
   const visible = visibleProjectsWhere(user);
   const projectIds = (await db.project.findMany({ where: visible, select: { id: true } })).map((p) => p.id);
 
@@ -170,6 +174,38 @@ async function dataset(jeu: string, user: Viewer) {
           l.project.code, l.label, l.nature?.label, l.workItem?.name, l.period,
           decimal(l.initial), decimal(l.revised), decimal(l.committed), decimal(l.spent), l.comment,
         ]),
+      );
+    }
+
+    case "ptba": {
+      // PTBA consolidé (SF-09) : prévu de l'activité, exécution directe et part des projets liés.
+      const year = params.get("exercice")
+        ? await db.ptbaYear.findUnique({ where: { id: params.get("exercice")! } })
+        : await defaultPtbaYear();
+      if (!year) return new Response("Exercice introuvable", { status: 404 });
+      const activities = await db.ptbaActivity.findMany({
+        where: { yearId: year.id },
+        include: activityInclude,
+        orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      });
+      return csvResponse(
+        `ptba-${year.year}`,
+        [
+          "Exercice", "Code", "Activité", "Résultat attendu", "Responsable", "Direction", "Statut", "Avancement %",
+          "Prévu", "Engagé hors projets", "Payé hors projets", "Budget des projets imputé", "Engagé projets imputé",
+          "Consommé projets imputé", "Engagé total", "Consommé total", "Solde", "Taux d'exécution %", "Projets liés (part)",
+        ],
+        activities.map((a) => {
+          const b = activityBudget(a);
+          return [
+            year.year, a.code, a.name, a.result?.code, a.owner ? displayName(a.owner) : "", a.direction?.name,
+            PTBA_ACTIVITY_STATUS_LABELS[a.status], decimal(Math.round(computeActivityProgress(a).value * 100) / 100),
+            decimal(b.planned), decimal(b.directCommitted), decimal(b.directPaid), decimal(round2(b.projectsBudget)),
+            decimal(round2(b.projectsCommitted)), decimal(round2(b.projectsSpent)), decimal(round2(b.committed)),
+            decimal(round2(b.paid)), decimal(round2(b.balance)), decimal(Math.round(b.executionRate * 10) / 10),
+            a.projectLinks.map((l) => `${l.project.code} (${Number(l.contribution)} %)`).join(", "),
+          ];
+        }),
       );
     }
 

@@ -2,13 +2,16 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { workItemOptions } from "@/lib/planning";
 import { requireUser } from "@/lib/auth/session";
-import { canEditProject } from "@/lib/auth/permissions";
+import { can, canEditProject } from "@/lib/auth/permissions";
+import { PTBA_YEAR_STATUS_LABELS } from "@/lib/strategy-labels";
+import Link from "next/link";
 import { getVisibleProject } from "@/lib/projects";
 import { budgetTotals } from "@/lib/monitoring";
 import { Badge, EmptyState, ProgressBar, RefBadge, formatAmount, formatDate } from "@/components/ui";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { deleteBudgetLine, saveBudgetLine } from "@/app/(app)/projets/monitoring-actions";
+import { removeProjectLink, saveProjectLink } from "@/app/(app)/ptba/link-actions";
 
 const asInputDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 
@@ -97,7 +100,8 @@ export default async function ProjectBudgetPage({ params }: PageProps<"/projets/
   if (!project) notFound();
   const editable = canEditProject(user, project);
 
-  const [lines, natures, workItems] = await Promise.all([
+  const canLinkPtba = editable || can(user.profile, "ptba.manage");
+  const [lines, natures, workItems, ptbaLinks, openActivities] = await Promise.all([
     db.budgetLine.findMany({
       where: { projectId: id },
       include: { nature: true, workItem: true },
@@ -105,9 +109,30 @@ export default async function ProjectBudgetPage({ params }: PageProps<"/projets/
     }),
     db.refItem.findMany({ where: { kind: "BUDGET_NATURE", active: true }, orderBy: { sortOrder: "asc" } }),
     workItemOptions(id),
+    db.ptbaProjectLink.findMany({
+      where: { projectId: id },
+      include: { activity: { include: { year: true } } },
+      orderBy: [{ activity: { year: { year: "desc" } } }, { activity: { code: "asc" } }],
+    }),
+    canLinkPtba
+      ? db.ptbaActivity.findMany({
+          where: { year: { status: { not: "CLOS" } }, projectLinks: { none: { projectId: id } } },
+          include: { year: true },
+          orderBy: [{ year: { year: "desc" } }, { sortOrder: "asc" }, { code: "asc" }],
+        })
+      : Promise.resolve([]),
   ]);
 
   const totals = budgetTotals(lines);
+  // Part du projet imputée à chaque exercice PTBA : plafonnée à 100 % (SF-09).
+  const shareByYear = new Map<string, number>();
+  for (const link of ptbaLinks) {
+    shareByYear.set(link.activity.yearId, (shareByYear.get(link.activity.yearId) ?? 0) + Number(link.contribution));
+  }
+  const linkableActivities = openActivities
+    .map((a) => ({ ...a, remaining: Math.max(0, 100 - (shareByYear.get(a.yearId) ?? 0)) }))
+    .filter((a) => a.remaining > 0);
+  const yearsWithLinks = [...new Map(ptbaLinks.map((l) => [l.activity.yearId, l.activity.year])).values()];
   const planned = project.budgetPlanned === null ? null : Number(project.budgetPlanned);
   const natureOptions = natures.map((n) => ({ id: n.id, label: n.label }));
   // Libellés numérotés, dans l’ordre du planning (SF-05).
@@ -164,6 +189,116 @@ export default async function ProjectBudgetPage({ params }: PageProps<"/projets/
           <p className="mt-2">
             <Badge tone="red">Seuil d’alerte dépassé : plus de 90 % du budget consommé</Badge>
           </p>
+        )}
+      </section>
+
+      <section className="card p-5">
+        <h2 className="mb-1 font-semibold text-brand-800">Rattachement au PTBA</h2>
+        <p className="mb-3 text-sm text-zinc-500">
+          Activités du PTBA auxquelles ce projet contribue. Sa part de budget, d’engagements et de dépenses y est
+          reportée au prorata ; son avancement alimente celui de l’activité.
+        </p>
+        {ptbaLinks.length === 0 ? (
+          <EmptyState>Ce projet n’est rattaché à aucune activité du PTBA.</EmptyState>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Exercice</th>
+                  <th>Activité</th>
+                  <th>Part</th>
+                  <th>Budget imputé</th>
+                  <th>Engagé imputé</th>
+                  <th>Réalisé imputé</th>
+                  {canLinkPtba && <th />}
+                </tr>
+              </thead>
+              <tbody>
+                {ptbaLinks.map((link) => {
+                  const share = Number(link.contribution) / 100;
+                  const open = link.activity.year.status !== "CLOS";
+                  return (
+                    <tr key={link.id}>
+                      <td className="whitespace-nowrap">
+                        {link.activity.year.year}
+                        <p className="text-xs text-zinc-400">{PTBA_YEAR_STATUS_LABELS[link.activity.year.status]}</p>
+                      </td>
+                      <td>
+                        <Link href={`/ptba/${link.activityId}`} className="font-medium text-brand-700 hover:underline">
+                          {link.activity.code} — {link.activity.name}
+                        </Link>
+                        {link.comment && <p className="text-xs text-zinc-500">{link.comment}</p>}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {canLinkPtba && open ? (
+                          <ActionForm action={saveProjectLink} submitLabel="OK" className="flex items-center gap-2">
+                            <input type="hidden" name="activityId" value={link.activityId} />
+                            <input type="hidden" name="projectId" value={project.id} />
+                            <input type="hidden" name="comment" value={link.comment ?? ""} />
+                            <input
+                              name="contribution"
+                              inputMode="decimal"
+                              defaultValue={Number(link.contribution)}
+                              className="input w-20 py-1"
+                              aria-label={`Part imputée à ${link.activity.code}`}
+                            />
+                            <span>%</span>
+                          </ActionForm>
+                        ) : (
+                          `${Number(link.contribution)} %`
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap">{formatAmount(totals.revised * share)}</td>
+                      <td className="whitespace-nowrap">{formatAmount(totals.committed * share)}</td>
+                      <td className="whitespace-nowrap">{formatAmount(totals.spent * share)}</td>
+                      {canLinkPtba && (
+                        <td>
+                          {open && (
+                            <form action={removeProjectLink.bind(null, link.id)}>
+                              <SubmitButton
+                                className="btn btn-secondary px-2 py-1 text-xs"
+                                pendingLabel="…"
+                                confirm={`Retirer le rattachement à ${link.activity.code} ?`}
+                              >
+                                Retirer
+                              </SubmitButton>
+                            </form>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {yearsWithLinks.map((year) => {
+          const used = shareByYear.get(year.id) ?? 0;
+          return used < 100 ? (
+            <p key={year.id} className="mt-2 text-sm text-zinc-600">
+              Exercice {year.year} : {Math.round(used * 100) / 100} % du projet imputé, {Math.round((100 - used) * 100) / 100} % non rattaché.
+            </p>
+          ) : null;
+        })}
+        {canLinkPtba && linkableActivities.length > 0 && (
+          <details className="mt-4 border-t border-zinc-100 pt-3">
+            <summary className="cursor-pointer text-sm font-medium text-brand-700">+ Rattacher à une activité du PTBA</summary>
+            <ActionForm action={saveProjectLink} submitLabel="Rattacher" className="mt-3 grid gap-3 sm:grid-cols-[1fr_8rem_1fr]" resetOnSuccess>
+              <input type="hidden" name="projectId" value={project.id} />
+              <select name="activityId" className="input" required defaultValue="" aria-label="Activité PTBA">
+                <option value="" disabled>Choisir une activité…</option>
+                {linkableActivities.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.year.year} · {a.code} — {a.name} (reste {Math.round(a.remaining * 100) / 100} %)
+                  </option>
+                ))}
+              </select>
+              <input name="contribution" inputMode="decimal" defaultValue="100" className="input" aria-label="Part (%)" />
+              <input name="comment" placeholder="Commentaire (facultatif)" className="input" />
+            </ActionForm>
+          </details>
         )}
       </section>
 

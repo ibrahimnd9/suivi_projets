@@ -3,6 +3,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
+import { visibleProjectsWhere } from "@/lib/projects";
 import { activityBudget, activityInclude, computeActivityProgress, defaultPtbaYear, isActivityLate, ptbaTotals } from "@/lib/ptba";
 import {
   PTBA_ACTIVITY_STATUS_LABELS,
@@ -67,7 +68,7 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
     db.direction.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     db.user.findMany({ where: { active: true, profile: { not: "EXTERNE" } }, orderBy: [{ lastName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
     db.refItem.findMany({ where: { kind: "PRIORITY", active: true }, orderBy: { sortOrder: "asc" } }),
-    db.project.findMany({ orderBy: { code: "asc" }, select: { id: true, code: true, name: true } }),
+    db.project.findMany({ where: visibleProjectsWhere(user), orderBy: { code: "asc" }, select: { id: true, code: true, name: true } }),
     db.strategicPlan.findMany({ orderBy: { startYear: "desc" } }),
   ]);
 
@@ -173,12 +174,15 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
           </section>
 
           <section className="card mb-6 p-5">
-            <h2 className="mb-3 font-semibold text-brand-800">Budget de l’exercice</h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-brand-800">Budget consolidé de l’exercice</h2>
+              <a href={`/api/export/ptba?exercice=${selected.id}`} className="btn btn-secondary px-3 py-1 text-sm">Exporter (Excel)</a>
+            </div>
             <div className="grid gap-4 sm:grid-cols-4">
               {[
                 ["Prévu", formatAmount(totals.budgetPlanned)],
                 ["Engagé", formatAmount(totals.budgetCommitted)],
-                ["Payé", formatAmount(totals.budgetPaid)],
+                ["Consommé", formatAmount(totals.budgetPaid)],
                 ["Solde", formatAmount(totals.budgetPlanned - totals.budgetCommitted - totals.budgetPaid)],
               ].map(([label, value]) => (
                 <div key={label}>
@@ -188,9 +192,13 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
               ))}
             </div>
             <div className="mt-3">
-              <p className="mb-1 text-xs text-zinc-500">Taux d’exécution budgétaire</p>
+              <p className="mb-1 text-xs text-zinc-500">Taux d’exécution budgétaire (consommé / prévu)</p>
               <ProgressBar value={totals.budgetRate} />
             </div>
+            <p className="mt-2 text-xs text-zinc-500">
+              Engagé et consommé additionnent les saisies directes des activités et la part des projets liés, au
+              prorata de leur contribution.
+            </p>
           </section>
 
           <form className="card mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -267,7 +275,8 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
                     <th>Échéance</th>
                     <th className="min-w-36">Avancement</th>
                     <th>Budget prévu</th>
-                    <th>Exécution</th>
+                    <th>Engagé</th>
+                    <th>Consommé</th>
                     <th>Statut</th>
                   </tr>
                 </thead>
@@ -294,7 +303,9 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
                             <span className="text-amber-600">Non rattachée</span>
                           )}
                           {activity.projectLinks.length > 0 && (
-                            <p className="text-zinc-400">{activity.projectLinks.length} projet(s)</p>
+                            <p className="text-zinc-400" title={activity.projectLinks.map((l) => `${l.project.code} (${Number(l.contribution)} %)`).join(", ")}>
+                              {activity.projectLinks.map((l) => l.project.code).join(", ")}
+                            </p>
                           )}
                         </td>
                         <td className="whitespace-nowrap">{activity.owner ? displayName(activity.owner) : "—"}</td>
@@ -309,7 +320,11 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
                           <p className="text-[11px] text-zinc-400">{progress.source === "manuel" ? "saisi" : progress.source === "projets" ? "calculé" : "aucun projet"}</p>
                         </td>
                         <td className="whitespace-nowrap">{formatAmount(budget.planned)}</td>
-                        <td className="whitespace-nowrap">{Math.round(budget.executionRate)} %</td>
+                        <td className="whitespace-nowrap">{formatAmount(budget.committed)}</td>
+                        <td className={`whitespace-nowrap ${budget.balance < 0 ? "font-semibold text-red-600" : ""}`}>
+                          {formatAmount(budget.paid)}
+                          <p className="text-[11px] text-zinc-400">{Math.round(budget.executionRate)} %</p>
+                        </td>
                         <td>
                           <Badge tone={PTBA_ACTIVITY_STATUS_TONES[activity.status]}>
                             {PTBA_ACTIVITY_STATUS_LABELS[activity.status]}
@@ -326,7 +341,8 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
 
           <p className="mt-4 text-xs text-zinc-500">
             L’avancement est calculé à partir des projets liés, au prorata de leur contribution, sauf si une valeur a
-            été saisie manuellement. La liaison aux projets se fait depuis la fiche de l’activité.
+            été saisie manuellement. La liaison aux projets se fait depuis la fiche de l’activité ou depuis l’onglet
+            Budget du projet ; un projet n’est jamais imputé à plus de 100 % sur un exercice.
           </p>
         </>
       )}

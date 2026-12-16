@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
 import { can, isExternal, PROFILE_LABELS } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
+import { READ_ACTIONS } from "@/lib/audit-labels";
 import { PageHeader } from "@/components/ui";
 
 const HOME_BLOCKS = {
@@ -19,7 +20,7 @@ function loadAdminStats() {
     db.user.count({ where: { active: true } }),
     db.direction.count({ where: { active: true } }),
     db.pole.count({ where: { active: true } }),
-    db.auditLog.count({ where: { createdAt: { gte: since } } }),
+    db.auditLog.count({ where: { createdAt: { gte: since }, action: { notIn: READ_ACTIONS } } }),
   ]);
 }
 

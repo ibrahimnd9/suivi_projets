@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { refreshActivitiesOfProject } from "@/lib/ptba";
 import type { Prisma } from "@/generated/prisma/client";
 import type { WorkItemKind } from "@/generated/prisma/enums";
 import { compareSiblings, SORT_STEP } from "@/lib/ordering";
@@ -132,6 +133,8 @@ export async function recomputeProjectProgress(projectId: string) {
   };
   const progress = Math.round(computeProgress(virtual) * 100) / 100;
   await db.project.update({ where: { id: projectId }, data: { progress } });
+  // Les activités PTBA liées suivent l'avancement du projet (SF-09).
+  await refreshActivitiesOfProject(projectId);
 }
 
 /** Vérifie qu'ajouter un lien ne crée pas de boucle (A → B → … → A). */
