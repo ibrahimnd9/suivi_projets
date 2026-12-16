@@ -11,7 +11,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 1 | Téléversement, stockage, contrôles, rattachements documentaires | SF-01 | Développé, **à déployer** |
 | 2 | Mise à jour autonome des diligences, contributions, validation | SF-06 bis, SF-06, SF-04 (socle) | Recetté en local et corrigé (A6 à A9), **à déployer** |
 | 3 | Comptes externes, organismes, cloisonnement | SF-02 | Développé, recetté en local, règles validées, **à déployer** |
-| 4 | Moteur de notification serveur, courriel, Teams | SF-03 | À faire |
+| 4 | Moteur de notification serveur, courriel, Teams | SF-03 | Développé, recetté en local, **à déployer** (paramètres SMTP à fournir) |
 | 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | Développé, recetté en local, **à déployer** |
 | 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | À faire |
 | 7 | Recette intégrée, documentation, formation, mise en service | — | À faire |
@@ -22,7 +22,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 |---|---|---|---|
 | SF-01 Téléversement et gestion documentaire | P0 | Corrigé | Recette sur le serveur après reconstruction |
 | SF-02 Utilisateurs externes et partenaires | P0 | Développé, recetté en local | Recette sur le serveur ; mode d’accès depuis l’extérieur (§ 14) |
-| SF-03 Notifications, alertes et escalades | P0 | Partiel | Moteur serveur, courriel, Teams, journal d'envoi (lot 4) |
+| SF-03 Notifications, alertes et escalades | P0 | Développé, recetté en local | Paramètres SMTP et canaux Teams à renseigner ; recette sur le serveur |
 | SF-04 Affectations multiples, équipes et comités | P0 | Développé, recetté en local | Recette sur le serveur |
 | SF-05 Ordonnancement hiérarchique | P0 | Corrigé, recetté en local | Recette sur le serveur |
 | SF-06 / 06 bis Diligences, statuts, validation | P0 | Corrigé, recetté en local | Recette sur le serveur ; blocage des livrables requis à la soumission, lié au lot 6 |
@@ -217,6 +217,50 @@ comme membre ou observateur seulement, externe jamais validateur, alerte 14 jour
 - **Alertes** : les administrateurs et l'intéressé sont prévenus 14 jours avant la fin d'un accès
   externe.
 
+## Ce qui a été livré au lot 4
+
+Le lot suit le plan validé le 16/12/2026, avec l'option A pour Teams : une publication dans des
+canaux par un lien « Workflows », sans inscription d'application Microsoft Graph.
+
+- **Moteur serveur** (`src/lib/notify/`, démarré par `src/instrumentation.ts`) : un cycle par minute,
+  que quelqu'un soit connecté ou non. Le cycle analyse les alertes à l'intervalle réglé (15 minutes
+  par défaut), répartit les nouvelles notifications par canal, puis envoie. Un bail en base garantit
+  qu'un seul serveur exécute le cycle à la fois. `NOTIFICATIONS_WORKER=false` coupe le moteur.
+- **Courriel** par le serveur SMTP de l'organisation (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+  `SMTP_PASSWORD`, `SMTP_FROM`, `APP_URL` pour les liens). Rien de tout cela n'est stocké en base.
+  - Les alertes et les critiques partent dans la minute.
+  - Les informations sont regroupées dans un récapitulatif quotidien, à 7 h 30, heure de Dakar par
+    défaut. Ce qui a déjà été lu dans l'application en est retiré.
+  - Rien n'est envoyé à un compte désactivé ou dont l'accès externe a pris fin.
+  - Message en HTML et en texte, avec un lien vers la fiche concernée.
+- **Préférences** (Mon compte) : chacun coupe le courriel par famille (diligences, planification,
+  risques et budget, temps, compte, escalades). Les alertes critiques partent toujours. Un externe ne
+  voit que les familles qui le concernent.
+- **Teams, option A** (Administration → Notifications et envois) : des canaux alimentés chacun par
+  un lien Workflows, avec un bouton de test.
+  - Chaque canal publie les alertes critiques, ou dès le niveau « Alerte » si on le règle ainsi,
+    plus les escalades et les relances.
+  - Un canal peut être limité aux projets d'une direction.
+  - Une même alerte n'est publiée qu'une fois par canal, même si elle vise plusieurs personnes.
+  - Le lien, qui fait office de secret, n'est jamais affiché en entier et doit être en HTTPS.
+  - Les alertes adressées à un externe ne sont pas relayées sur Teams.
+- **Escalades et relances**, avec des seuils réglables :
+  - diligence en retard de 7 jours : le N+1 du responsable et le chef de projet ;
+  - retard de 14 jours : les comptes « Direction » de la direction porteuse ;
+  - validation en attente depuis 5 jours : relance du validateur ou des membres du comité ;
+    à 10 jours : escalade au chef de projet ;
+  - jalon dépassé depuis 7 jours : le commanditaire.
+- **Journal d'envoi** : pour chaque message, le canal, le destinataire, l'objet, le statut (en attente,
+  envoyé, en échec, ignoré avec sa cause), le nombre de tentatives et la dernière erreur.
+  - Un envoi en échec est retenté après 5 minutes, puis 30 minutes, puis 2 heures. Après la
+    quatrième tentative manquée, il passe « en échec » et peut être relancé à la main.
+  - Courriel de test et lancement manuel d'un cycle depuis le même écran.
+- **Reprise** : les notifications antérieures au lot 4 sont marquées comme déjà traitées par la
+  migration. Le premier démarrage n'envoie donc pas l'historique par courriel.
+- **Limite connue** : un N+1 qui n'est ni membre du projet ni manager de sa direction reçoit
+  l'escalade, mais ne peut pas ouvrir la fiche. Il faut décider s'il doit avoir un accès en lecture
+  au projet.
+
 ## Ce qui a été livré au lot 5
 
 **SF-05 — ordonnancement hiérarchique** : voir la correction de l'anomalie A4.
@@ -261,10 +305,12 @@ le 16/12/2026.
 | Recette lot 3 — comptes externes | 16/12/2026 | Base locale. Organisme créé ; conversion d'un compte en externe refusée sans organisme ni date, puis avec une date passée, acceptée ensuite ; conversion d'un chef de projet refusée (« responsable ou chef de 1 projet »). Invitation comme chef de projet refusée, comme membre acceptée et notifiée. L'externe n'a que « Mes actions » et « Notifications » au menu, 2 onglets projet, sa seule diligence ; 11 pages internes et 3 onglets projet le renvoient vers « Mes actions » avec un refus journalisé ; fiche d'une autre diligence en 404, export en 403. Cycle complet sur sa diligence (démarrage, 100 %, justificatif, soumission), validée par une validatrice interne. Documents : il voit et télécharge sa pièce (200), ni la note interne ni le justificatif d'une autre diligence (403). Action interne rejouée à la main refusée. Accès échu : session ouverte coupée, connexion refusée avec message, dernier jour inclus accepté. Organisme désactivé : 5 sessions fermées, connexion refusée. Retrait de l'équipe : fiche en 404, pièce en 403. Aucune fiche de temps créée pour l'externe. |
 | Recette lot 5 — ordonnancement (SF-05, A4) | 16/12/2026 | Base locale. Reprise : « Élaboration, Phase 1, Phase 2, phase 3 bis, Phase 10 » renumérotées 10 à 50 dans l'ordre naturel, tâches « 1, 2, 11 » idem ; deuxième passage sans effet. Une phase créée se place en fin de liste (n° 6). Les boutons ↑/↓ déplacent d'un rang ; ↑ est inactif sur la première ligne et ↓ sur la dernière. Glisser « Phase 10 » avant « Phase 2 » réordonne le niveau. Une tâche lâchée sur une phase est refusée, sans aucun changement. Chaque déplacement est journalisé avec l'ordre avant et après. Numérotation affichée au planning, au Gantt et à l'export. |
 | Recette lot 5 — équipes et comités (SF-04) | 16/12/2026 | Base locale. Comité avec un externe refusé ; équipe comptant un externe changée en comité refusée ; animateur externe refusé. Équipe « Cellule SI » (2 internes, 1 externe) ajoutée au projet : 1 personne ajoutée, l'externe invité ; deuxième ajout sans effet. Diligence créée avec un comité valideur puis confiée à l'équipe à parts égales : 33,33 / 33,33 / 33,34 %, journalisé ; deuxième envoi refusé. En mode « reste » avec un responsable à 100 %, ajout à 0 % avec un message explicite. Après soumission, les deux membres habilités sont notifiés et voient la diligence dans « Mes actions ». La responsable, membre du comité, n'a pas l'action « Valider ». Un autre membre valide, et c'est son nom qui figure au journal. Désactivation du comité refusée tant que la validation est en cours. Conversion d'un membre de comité en externe refusée. |
+| Recette lot 4 — moteur de notification (SF-03) | 16/12/2026 | Base locale, faux serveur SMTP et faux point Workflows. Moteur démarré avec le serveur (développement et build de production) ; un courriel créé sans aucune action utilisateur est parti en 50 secondes. Lien Teams en HTTP refusé ; canal valide testé avec succès ; canal en panne testé avec le message d'erreur « Teams a répondu 500 ». Courriel de test reçu. Un cycle a produit 10 alertes : diligence en retard de 16 jours avec escalade au N+1 et au chef de projet, puis à la direction ; validation en attente depuis 11 jours avec relance des membres du comité, hors responsable, puis escalade au chef de projet. Résultat : 10 courriels et une seule publication par alerte et par canal. Le canal en panne a été retenté à 5 et 30 minutes puis 2 heures, et est passé « en échec » à la 4e tentative ; après réparation du lien, la relance depuis le journal est partie. Une famille coupée bloque le courriel d'une alerte, pas celui d'une critique. Récapitulatif prévu le lendemain à 07 h 30, heure de Dakar : un seul courriel de 2 informations, la notification déjà lue étant écartée et marquée « ignorée ». |
 | T02 à T04, T06, T08 à T11 | — | À exécuter après les lots correspondants ; correspondance des numéros de test avec le cahier à vérifier pour le lot 3. |
 
 ## Points à confirmer (§ 14 du cahier)
 
 Les prérequis ci-dessous conditionnent les lots suivants et ne dépendent pas du développement :
-paramètres SMTP, inscription d'application Microsoft Graph pour Teams, mode d'accès des partenaires
-depuis l'extérieur, liste des partenaires pilotes, objectifs RPO/RTO, taille maximale des fichiers.
+paramètres SMTP (serveur, port, compte d'envoi, adresse d'expédition) et adresse publique de
+l'application, liens Workflows des canaux Teams à alimenter (l'inscription Microsoft Graph n'est plus
+nécessaire avec l'option A), mode d'accès des partenaires depuis l'extérieur, liste des partenaires pilotes, objectifs RPO/RTO, taille maximale des fichiers.

@@ -44,6 +44,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (can(user.profile, "admin.customFields")) admin.items.push({ href: "/admin/rubriques", label: "Rubriques", icon: "fields" });
   if (can(user.profile, "admin.users")) admin.items.push({ href: "/admin/import", label: "Import de données", icon: "import" });
   if (can(user.profile, "admin.referentiels")) admin.items.push({ href: "/admin/parametres", label: "Paramètres", icon: "settings" });
+  if (can(user.profile, "admin.referentiels")) admin.items.push({ href: "/admin/notifications", label: "Notifications et envois", icon: "send" });
   if (can(user.profile, "admin.audit")) admin.items.push({ href: "/admin/journal", label: "Journal", icon: "audit" });
   if (admin.items.length) sections.push(admin);
 

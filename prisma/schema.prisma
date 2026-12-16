@@ -152,6 +152,9 @@ model User {
   projectsLed      Project[]  @relation("ProjectLead")
   projectsCreated  Project[]  @relation("ProjectCreator")
   teamsLed         Team[]       @relation("TeamLeader")
+  notificationDeliveries NotificationDelivery[]
+  /// Familles d'alertes pour lesquelles la personne ne veut pas de courriel (hors critiques)
+  emailMutedFamilies String[]   @default([])
   teamMemberships  TeamMember[]
 
   @@index([directionId])
@@ -189,6 +192,7 @@ model Direction {
   users          User[]
   projects       Project[]
   ptbaActivities PtbaActivity[]
+  teamsChannels  TeamsChannel[]
 }
 
 model Pole {
@@ -909,10 +913,77 @@ model Notification {
   /// Clé d'unicité : évite de recréer la même alerte à chaque analyse
   dedupeKey String
   readAt    DateTime?
+  /// Prise en charge par le moteur d'envoi (courriel, Teams) ; null tant qu'elle n'a pas été répartie
+  dispatchedAt DateTime?
   createdAt DateTime          @default(now())
+
+  deliveries NotificationDelivery[]
 
   @@unique([userId, dedupeKey])
   @@index([userId, readAt])
+  @@index([dispatchedAt])
+}
+
+enum DeliveryChannel {
+  EMAIL
+  TEAMS
+}
+
+enum DeliveryStatus {
+  EN_ATTENTE
+  ENVOYE
+  ECHEC
+  IGNORE
+}
+
+/// Journal d'envoi (SF-03) : un message par canal et par destinataire, avec ses tentatives
+model NotificationDelivery {
+  id             String          @id @default(cuid())
+  channel        DeliveryChannel
+  status         DeliveryStatus  @default(EN_ATTENTE)
+  notificationId String?
+  notification   Notification?   @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+  userId         String?
+  user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  teamsChannelId String?
+  teamsChannel   TeamsChannel?   @relation(fields: [teamsChannelId], references: [id], onDelete: SetNull)
+  /// Adresse courriel ou nom du canal Teams, figé au moment de l'envoi
+  recipient      String
+  subject        String
+  /// Courriel regroupé dans le récapitulatif quotidien
+  digest         Boolean         @default(false)
+  /// Une même alerte n'est postée qu'une fois par canal Teams
+  dedupeKey      String?
+  attempts       Int             @default(0)
+  nextAttemptAt  DateTime        @default(now())
+  lastError      String?
+  sentAt         DateTime?
+  createdAt      DateTime        @default(now())
+
+  @@unique([teamsChannelId, dedupeKey])
+  @@index([status, nextAttemptAt])
+  @@index([createdAt])
+  @@index([userId])
+}
+
+/// Canal Teams alimenté par un lien de publication « Workflows » (SF-03, option A)
+model TeamsChannel {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  /// Lien de publication du flux Workflows : un secret, jamais affiché en entier
+  webhookUrl  String
+  /// Restreint aux projets d'une direction ; null = tous les projets
+  directionId String?
+  direction   Direction? @relation(fields: [directionId], references: [id], onDelete: SetNull)
+  /// Niveau minimal publié : CRITIQUE (défaut) ou ALERTE
+  minLevel    NotificationLevel @default(CRITIQUE)
+  /// Publie aussi les escalades, quel que soit leur niveau
+  escalations Boolean    @default(true)
+  active      Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  deliveries NotificationDelivery[]
 }
 
 

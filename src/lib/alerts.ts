@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { isLate, milestoneState, workItemInclude } from "@/lib/planning";
 import { isDiligenceLate, isRiskOpen, riskLevel, budgetTotals } from "@/lib/monitoring";
 import { weekStartOf, weekKey } from "@/lib/timesheet-utils";
-import { getAlertSettings, getLastAlertScan, setLastAlertScan } from "@/lib/settings";
+import { getAlertSettings, getLastAlertScan, getNotificationSettings, setLastAlertScan } from "@/lib/settings";
+import { committeeLabel, committeeValidators } from "@/lib/teams";
 import type { NotificationLevel } from "@/generated/prisma/enums";
 
 type Draft = {
@@ -25,6 +26,8 @@ const dayKey = (date: Date) => date.toISOString().slice(0, 10);
  */
 export async function runAlertScan(now = new Date()) {
   const settings = await getAlertSettings();
+  const escalation = await getNotificationSettings();
+  const daysSince = (date: Date) => Math.floor((now.getTime() - date.getTime()) / day);
   const soon = new Date(now.getTime() + settings.dueSoonDays * day);
   const drafts: Draft[] = [];
 
@@ -34,10 +37,22 @@ export async function runAlertScan(now = new Date()) {
       members: true,
       workItems: { include: { ...workItemInclude, children: { select: { id: true } } } },
       milestones: true,
-      diligences: { include: { status: true } },
+      diligences: {
+        include: {
+          status: true,
+          owner: { select: { managerId: true, firstName: true, lastName: true } },
+          validatorTeam: { include: { members: { include: { user: { select: { active: true, profile: true } } } } } },
+        },
+      },
       risks: true,
       budgetLines: true,
     },
+  });
+
+  // Direction porteuse : ses comptes « Direction » reçoivent les escalades de second niveau
+  const directors = await db.user.findMany({
+    where: { profile: "DIRECTION", active: true, directionId: { not: null } },
+    select: { id: true, directionId: true },
   });
 
   for (const project of projects) {
@@ -81,6 +96,17 @@ export async function runAlertScan(now = new Date()) {
       const state = milestoneState(milestone, now);
       const recipients = [...new Set([milestone.ownerId, ...managers].filter((id): id is string => !!id))];
       if (recipients.length === 0) continue;
+      if (state.tone === "red" && project.sponsorId && daysSince(milestone.dueDate) >= escalation.milestoneEscalationDays) {
+        drafts.push({
+          userIds: [project.sponsorId, ...managers],
+          level: "CRITIQUE",
+          category: "ESCALADE_JALON",
+          title: `Escalade — jalon dépassé depuis ${daysSince(milestone.dueDate)} jours : ${milestone.name}`,
+          body: `${project.code} — ${project.name}. Prévu le ${dayKey(milestone.dueDate)}.`,
+          link: `${link}/jalons`,
+          dedupeKey: `escalade-jalon:${milestone.id}:${dayKey(milestone.dueDate)}`,
+        });
+      }
       if (state.tone === "red") {
         drafts.push({
           userIds: recipients,
@@ -104,9 +130,73 @@ export async function runAlertScan(now = new Date()) {
       }
     }
 
-    // Diligences en retard
+    // Validations en attente : relance du validateur, puis du chef de projet (SF-03)
+    for (const diligence of project.diligences) {
+      if (diligence.status.code !== "ACHEVEE_VALIDATION" || !diligence.submittedAt) continue;
+      const waiting = daysSince(diligence.submittedAt);
+      if (waiting < escalation.validationReminderDays) continue;
+      const submitted = dayKey(diligence.submittedAt);
+      const validators = diligence.validatorId
+        ? [diligence.validatorId]
+        : diligence.validatorTeam
+          ? committeeValidators(diligence.validatorTeam.members, diligence.ownerId)
+          : managers;
+      drafts.push({
+        userIds: validators,
+        level: "ALERTE",
+        category: "RELANCE_VALIDATION",
+        title: `Relance — validation en attente depuis ${waiting} jours : ${diligence.title}`,
+        body: `${project.code} — soumise le ${submitted}${diligence.validatorTeam ? ` (${committeeLabel(diligence.validatorTeam.name)})` : ""}.`,
+        link: `${link}/diligences/${diligence.id}`,
+        dedupeKey: `relance-validation:${diligence.id}:${submitted}`,
+      });
+      if (waiting >= 2 * escalation.validationReminderDays && managers.length) {
+        drafts.push({
+          userIds: managers,
+          level: "CRITIQUE",
+          category: "ESCALADE_VALIDATION",
+          title: `Escalade — validation bloquée depuis ${waiting} jours : ${diligence.title}`,
+          body: `${project.code} — soumise le ${submitted}, toujours sans décision du validateur.`,
+          link: `${link}/diligences/${diligence.id}`,
+          dedupeKey: `escalade-validation:${diligence.id}:${submitted}`,
+        });
+      }
+    }
+
+    // Diligences en retard, puis escalades au N+1 du responsable et à la direction
     for (const diligence of project.diligences) {
       if (!isDiligenceLate(diligence, now)) continue;
+      const lateDays = daysSince(diligence.dueDate!);
+      const due = dayKey(diligence.dueDate!);
+      const owner = diligence.owner ? `${diligence.owner.firstName} ${diligence.owner.lastName}` : "sans responsable";
+      if (lateDays >= escalation.escalationDays) {
+        const recipients = [...new Set([diligence.owner?.managerId, ...managers].filter((id): id is string => !!id))];
+        if (recipients.length) {
+          drafts.push({
+            userIds: recipients,
+            level: "CRITIQUE",
+            category: "ESCALADE_DILIGENCE",
+            title: `Escalade — diligence en retard de ${lateDays} jours : ${diligence.title}`,
+            body: `${project.code} — responsable : ${owner}, échéance du ${due}.`,
+            link: `${link}/diligences/${diligence.id}`,
+            dedupeKey: `escalade-diligence:${diligence.id}:${due}:1`,
+          });
+        }
+      }
+      if (lateDays >= escalation.directionEscalationDays && project.directionId) {
+        const direction = directors.filter((d) => d.directionId === project.directionId).map((d) => d.id);
+        if (direction.length) {
+          drafts.push({
+            userIds: direction,
+            level: "CRITIQUE",
+            category: "ESCALADE_DIRECTION",
+            title: `Escalade direction — diligence en retard de ${lateDays} jours : ${diligence.title}`,
+            body: `${project.code} — ${project.name}. Responsable : ${owner}, échéance du ${due}.`,
+            link: `${link}/diligences/${diligence.id}`,
+            dedupeKey: `escalade-diligence:${diligence.id}:${due}:2`,
+          });
+        }
+      }
       const recipients = [...new Set([diligence.ownerId, ...managers].filter((id): id is string => !!id))];
       if (recipients.length === 0) continue;
       drafts.push({

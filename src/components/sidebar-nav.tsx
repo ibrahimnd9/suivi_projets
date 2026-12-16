@@ -26,6 +26,7 @@ import {
   Users,
   Handshake,
   UsersRound,
+  Send,
   type LucideIcon,
 } from "lucide-react";
 
@@ -46,6 +47,7 @@ const ICONS = {
   organisation: Building2,
   partners: Handshake,
   teams: UsersRound,
+  send: Send,
   referentiels: Tags,
   audit: ScrollText,
   fields: SlidersHorizontal,
