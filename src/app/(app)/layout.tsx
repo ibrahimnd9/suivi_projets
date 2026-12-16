@@ -5,6 +5,7 @@ import { can, isExternal, PROFILE_LABELS } from "@/lib/auth/permissions";
 import { logout } from "@/app/login/actions";
 import { SidebarNav, type NavSection } from "@/components/sidebar-nav";
 import { db } from "@/lib/db";
+import { HelpButton } from "@/components/help-button";
 
 /** Barre de recherche globale (SF-12), présente sur toutes les pages. */
 function SearchBox() {
@@ -40,7 +41,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     { href: "/rapports", label: "Rapports & exports", icon: "reports" },
   ];
   const sections: NavSection[] = [
-    { items: external ? [{ href: "/mes-actions", label: "Mes actions", icon: "actions" }] : internalItems },
+    {
+      items: external
+        ? [
+            { href: "/mes-actions", label: "Mes actions", icon: "actions" },
+            { href: "/aide", label: "Aide", icon: "help" },
+          ]
+        : [...internalItems, { href: "/aide", label: "Aide et formation", icon: "help" }],
+    },
   ];
 
   const unread = await db.notification.count({ where: { userId: user.id, readAt: null } });
@@ -121,6 +129,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </div>
         </details>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-8 print:max-w-none print:p-0">{children}</main>
+        <HelpButton external={external} />
       </div>
     </div>
   );
