@@ -13,7 +13,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 3 | Comptes externes, organismes, cloisonnement | SF-02 | Développé, recetté en local, règles validées, **à déployer** |
 | 4 | Moteur de notification serveur, courriel, Teams | SF-03 | Développé, recetté en local, **à déployer** (paramètres SMTP à fournir) |
 | 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | Développé, recetté en local, **à déployer** |
-| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a (livrables), 6b (audit), 6c (PTBA et budget) et 6d (recherche) développés et recettés en local ; 6e à 6g à faire |
+| 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a à 6e (livrables, audit, PTBA et budget, recherche, tableaux de bord) développés et recettés en local ; 6f et 6g à faire |
 | 7 | Recette intégrée, documentation, formation, mise en service | — | À faire |
 
 ## État par exigence
@@ -27,7 +27,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | SF-05 Ordonnancement hiérarchique | P0 | Corrigé, recetté en local | Recette sur le serveur |
 | SF-06 / 06 bis Diligences, statuts, validation | P0 | Corrigé, recetté en local | Recette sur le serveur |
 | SF-07 Livrables et validation documentaire | P1 | Développé, recetté en local (6a) | Recette sur le serveur |
-| SF-08 Tableaux de bord et reporting | P1 | Partiel | Lot 6 |
+| SF-08 Tableaux de bord et reporting | P1 | Livré (lot 6e), recette locale | Recette en production |
 | SF-09 PTBA et articulation budgétaire | P1 | Livré (lot 6c), recette locale | Recette en production (règle de consolidation validée le 16/12/2026) |
 | SF-10 Risques, difficultés, décisions, incidents | P1 | En place | Registre des incidents, vérification en recette |
 | SF-11 Feuilles de temps | P1 | En place | Vérification en recette |
@@ -361,6 +361,37 @@ Le budget d'une activité ne reprenait pas celui des projets.
   l'image `postgres:17-alpine` et peut être installée par le propriétaire de la base, sans
   super-utilisateur.
 
+## Ce qui a été livré au lot 6e — tableaux de bord
+
+- **Circuit des diligences** :
+  - diligences ouvertes, en retard et à valider ;
+  - escaladées au N+1, puis à la direction ;
+  - validateurs relancés et validations escaladées ;
+  - diligences retournées « À corriger » et demandes de report en attente ;
+  - délai moyen de validation sur 90 jours ;
+  - répartition par statut.
+- **Circuit des livrables** :
+  - livrables attendus, en retard et à valider ;
+  - relances et escalades de validation ;
+  - délai moyen de validation et répartition par statut.
+- **Retards et escalades** : les 15 situations les plus graves, avec responsable, statut,
+  ancienneté et niveau atteint. Les escalades viennent en premier, puis les plus anciennes ;
+  chaque ligne mène à la fiche. Les seuils sont ceux du moteur d'alertes (Administration →
+  Notifications et envois) : le tableau montre exactement ce que les alertes ont signalé.
+- **Santé des projets** : deux colonnes ajoutées, diligences en retard (dont escaladées) et
+  éléments à valider.
+- **Filtre par direction**, toujours à l'intérieur du périmètre visible. Une direction forcée
+  dans l'adresse ne donne rien de plus.
+- **Exports Excel**, depuis le tableau de bord (avec le filtre en cours) et depuis Rapports &
+  exports, et tracés dans le journal :
+  - « Tableau de bord par projet » : santé, score, avancement, budget, diligences et livrables
+    (en cours, en retard, escaladés, à valider), jalons, risques, indicateurs ;
+  - « Retards et escalades » : la liste complète.
+- **Correctif de droits** : le bloc « Temps consacré aux projets » additionnait les heures de
+  tous les projets, y compris ceux que l'utilisateur ne voit pas, dont il affichait le nom.
+  Il est désormais limité aux projets visibles. Le temps hors projet n'est montré qu'aux profils
+  qui voient tout le portefeuille ; les autres ne voient que le leur.
+
 ## Ce qui a été livré au lot 4
 
 Le lot suit le plan validé le 16/12/2026, avec l'option A pour Teams : une publication dans des
@@ -454,6 +485,7 @@ le 16/12/2026.
 | Recette lot 6b — audit (SF-13) | 16/12/2026 | Base locale. Un chef de projet ouvre la fiche, deux onglets en navigation interne et une diligence, puis revient sur deux pages : 4 consultations, sans doublon. Deux téléchargements successifs donnent 1 ligne (projet, fichier, version). Export du portefeuille : 1 ligne « 1 ligne(s) » ; jeu inconnu en 404 non tracé. Export du journal par un chef de projet : 403, refus journalisé ; export par un externe : 403, refus journalisé. Journal administrateur : consultations masquées par défaut, visibles avec la case ; filtre « Projet » puis clic sur l'objet : historique complet du projet (7 lignes) ; export CSV identique (7 lignes, date, heure et IP), tracé avec ses filtres. En base : modification, changement d'auteur, suppression d'une ligne récente et vidage refusés ; anonymisation de l'auteur acceptée ; ligne de 11 ans supprimable. Purge au premier cycle du moteur : la ligne de 11 ans est supprimée, celle de 9 ans conservée, la purge est tracée. |
 | Recette lot 6c — PTBA (SF-09) | 16/12/2026 | Base locale. Exercice 2026 et deux activités créés : A1, prévu 6 M, avec 500 000 engagés et 200 000 payés hors projets ; A2, prévu 1 M. Projet à 5 M de budget révisé, 1 M engagé et 2 M réalisés. Le chef de projet, sans droit PTBA, rattache son projet à A1 pour 60 % depuis l'onglet Budget. A2 à 50 % est refusé (« il reste 40 % »), A2 à 40 % est accepté. A1 consolidé : 1,1 M engagé, 1,4 M consommé, solde 3,5 M, 3 M de budget imputé ; l'écart au prévu est signalé. Depuis la fiche activité, 70 % est refusé et 50 % accepté. Une simple membre ne voit aucune action, et sa requête rejouée est refusée par le serveur sans effet. Une modification de l'activité par l'administrateur apparaît enfin dans l'historique, avant et après. L'avancement d'une tâche porté à 100 % fait passer le projet à 5,56 %, et les deux activités aussi. Un exercice clos masque tout formulaire. L'export du PTBA consolidé est conforme ; A2 y apparaît en dépassement (solde −200 000). |
 | Recette lot 6d — recherche (SF-12) | 16/12/2026 | Base locale, avec un projet confidentiel hors du périmètre du chef de projet. Recherche lancée depuis la barre du menu : « reunion » trouve la réunion et la décision « Réunion… », surlignées. « pilotage budget » ne trouve que la réunion qui contient les deux mots ; « PRESTATAIRE retard » trouve le risque. « rapport » donne 3 résultats, dont la dernière version du document seulement, avec un bouton Télécharger. « modernisation » trouve l'activité PTBA. Le projet confidentiel et sa réunion restent invisibles pour le chef de projet et visibles pour l'administrateur. Une requête piégée en SQL ne renvoie aucun résultat, sans erreur ; « a » et « %_ » sont refusés (2 caractères au minimum). Pour l'externe : sa diligence et son document seulement ; ni la diligence interne, ni les réunions, ni les risques, même avec le type forcé dans l'adresse ; le lien projet mène à l'onglet Diligences. |
+| Recette lot 6e — tableaux de bord (SF-08) | 16/12/2026 | Base locale. Une seconde direction est créée, avec un projet confidentiel portant une diligence en retard de 20 jours et 7 h de temps saisi. Chef de projet : 8 diligences ouvertes, 1 en retard (16 j, escaladée à la direction), 1 validation escaladée (11 j d'attente) ; livrables : 1 attendu en retard (6 j), 1 à valider ; liste des retards dans l'ordre de gravité. Rien du projet confidentiel, pas de filtre de direction, 3 h de temps seulement (ni les 7 h confidentielles, ni le hors-projet d'un autre). Direction forcée dans l'adresse : export vide, page inchangée. Administrateur : 2 escalades direction, 4 retards, 12 h dont 2 h hors projet. Filtre DSI : seul le projet confidentiel reste, à l'écran comme dans l'export. Les deux exports sont conformes aux chiffres affichés. |
 | T02 à T04, T06, T08 à T11 | — | À exécuter après les lots correspondants ; correspondance des numéros de test avec le cahier à vérifier pour le lot 3. |
 
 ## Points à confirmer (§ 14 du cahier)

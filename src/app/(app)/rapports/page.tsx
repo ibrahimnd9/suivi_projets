@@ -16,6 +16,8 @@ const EXPORTS = [
   ["diligences", "Diligences", "Actions, responsables, échéances et statuts."],
   ["risques", "Risques et problèmes", "Probabilité, impact, criticité et plan de mitigation."],
   ["budget", "Budget", "Lignes budgétaires avec initial, révisé, engagé et réalisé."],
+  ["tableau-de-bord", "Tableau de bord par projet", "Santé, avancement, budget, diligences et livrables en retard ou à valider."],
+  ["retards", "Retards et escalades", "Diligences et livrables en retard ou en attente de validation, avec le niveau d’escalade."],
   ["ptba", "PTBA consolidé", "Exercice en exécution : prévu, engagé et consommé par activité, part des projets liés."],
 ] as const;
 

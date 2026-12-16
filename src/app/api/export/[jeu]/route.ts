@@ -9,6 +9,11 @@ import { RISK_STATUS_LABELS, kpiAchievement } from "@/lib/monitoring";
 import { recordAccess } from "@/lib/audit";
 import { activityBudget, activityInclude, computeActivityProgress, defaultPtbaYear, PTBA_ACTIVITY_STATUS_LABELS } from "@/lib/ptba";
 
+import { ESCALATION_LABELS, circuitIndicators } from "@/lib/dashboard";
+import { projectHealth } from "@/lib/health";
+import { getAlertSettings, getHealthWeights } from "@/lib/settings";
+import type { Prisma } from "@/generated/prisma/client";
+
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 type Viewer = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
@@ -47,7 +52,16 @@ const EXPORT_LABELS: Record<string, string> = {
   diligences: "Diligences",
   budget: "Budget",
   ptba: "PTBA consolidé",
+  "tableau-de-bord": "Tableau de bord par projet",
+  retards: "Retards et escalades",
 };
+
+/** Périmètre du tableau de bord : projets visibles, éventuellement restreints à une direction. */
+function dashboardScope(user: Viewer, params: URLSearchParams): Prisma.ProjectWhereInput {
+  const visible = visibleProjectsWhere(user);
+  const direction = params.get("direction");
+  return direction ? { AND: [visible, { directionId: direction }] } : visible;
+}
 
 async function dataset(jeu: string, user: Viewer, params: URLSearchParams) {
   const visible = visibleProjectsWhere(user);
@@ -206,6 +220,55 @@ async function dataset(jeu: string, user: Viewer, params: URLSearchParams) {
             a.projectLinks.map((l) => `${l.project.code} (${Number(l.contribution)} %)`).join(", "),
           ];
         }),
+      );
+    }
+
+    case "tableau-de-bord": {
+      // Une ligne par projet : santé, avancement, budget et circuits (SF-08).
+      const scope = dashboardScope(user, params);
+      const now = new Date();
+      const [weights, alerts, projects, circuits] = await Promise.all([
+        getHealthWeights(),
+        getAlertSettings(),
+        db.project.findMany({ where: scope, include: { status: true, direction: true, lead: true }, orderBy: { code: "asc" } }),
+        circuitIndicators(scope, now),
+      ]);
+      const rows = await Promise.all(
+        projects.map(async (p) => {
+          const h = await projectHealth(p.id, weights, alerts, now);
+          const c = circuits.perProject.get(p.id);
+          return [
+            p.code, p.name, p.direction?.name, p.status.label, p.lead ? displayName(p.lead) : "", p.endDatePlanned,
+            decimal(Math.round(h.stats.progress * 10) / 10), h.color, Math.round(h.score),
+            decimal(h.stats.budgetPlanned), decimal(h.stats.budgetSpent),
+            h.stats.budgetPlanned > 0 ? decimal(Math.round(h.stats.budgetRate * 10) / 10) : "",
+            c?.diligencesOpen ?? 0, c?.diligencesLate ?? 0, c?.diligencesEscalated ?? 0, c?.diligencesAwaitingValidation ?? 0,
+            c?.deliverablesOpen ?? 0, c?.deliverablesLate ?? 0, c?.deliverablesAwaitingValidation ?? 0,
+            h.stats.lateMilestones, h.stats.criticalRisks, h.stats.kpiOk, h.stats.kpiOff,
+          ];
+        }),
+      );
+      return csvResponse(
+        "tableau-de-bord",
+        [
+          "Code", "Projet", "Direction", "Statut", "Chef de projet", "Fin prévue", "Avancement %", "Santé", "Score",
+          "Budget suivi", "Dépenses", "Consommation %", "Diligences en cours", "Diligences en retard",
+          "Diligences escaladées", "Diligences à valider", "Livrables attendus", "Livrables en retard",
+          "Livrables à valider", "Jalons dépassés", "Risques critiques", "Indicateurs atteints", "Indicateurs non atteints",
+        ],
+        rows,
+      );
+    }
+
+    case "retards": {
+      // Détail des retards et validations en souffrance, avec le niveau d'escalade atteint.
+      const circuits = await circuitIndicators(dashboardScope(user, params));
+      return csvResponse(
+        "retards-escalades",
+        ["Type", "Objet", "Projet", "Responsable", "Statut", "Depuis le", "Jours", "Niveau"],
+        circuits.attention.map((a) => [
+          a.kind, a.title, a.projectCode, a.owner, a.status, a.since, a.days, ESCALATION_LABELS[a.level],
+        ]),
       );
     }
 
