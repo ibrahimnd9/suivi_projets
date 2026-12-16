@@ -18,7 +18,7 @@ Stack : Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Prisma 7 · P
 | Phase 2 — 2.2 | PTBA : exercices annuels, activités (trimestres, budget par nature), portefeuille filtrable | ✅ |
 | Phase 2 — 2.3 à 2.6 | Liaison PTBA ↔ projets, KPI harmonisés, évaluations, tableau de bord DG/DGA | en cours |
 | 7. Modules complémentaires | Livrables, documents (GED), réunions et décisions, RACI, calendrier, import CSV | ✅ |
-| Mise à jour v2.1 | Stabilisation avant mise en service — lots 1 à 3 livrés, suivi dans [MISE-A-JOUR-V2.md](MISE-A-JOUR-V2.md) | en cours |
+| Mise à jour v2.1 | Stabilisation avant mise en service — lots 1 à 6 livrés, lot 7 (recette intégrée, exploitation, mise en service) en cours, suivi dans [MISE-A-JOUR-V2.md](MISE-A-JOUR-V2.md) | en cours |
 
 ## Lancer en développement (Windows)
 
@@ -44,19 +44,20 @@ Commandes utiles : `npm run typecheck`, `npm run lint`, `npm run db:migrate` (ap
 
 ## Déployer sur le serveur interne (Docker)
 
+Le guide complet (installation, configuration, proxy HTTPS, mise à jour, sauvegarde et restauration,
+supervision, dépannage) est dans [docs/EXPLOITATION.md](docs/EXPLOITATION.md). En résumé :
+
 ```bash
-cp .env.production.example .env.production   # puis renseigner les mots de passe
+cp .env.production.example .env.production   # puis renseigner les mots de passe, APP_URL et le SMTP
 docker compose --env-file .env.production up -d --build
 ```
 
-Services : `db` (PostgreSQL 17), `migrate` (migrations + seed, puis s'arrête), `app` (port 3000),
-`backup` (sauvegarde quotidienne dans `./backups`, conservée 14 jours).
-
-Restauration d'une sauvegarde :
-
-```bash
-docker compose exec -T db pg_restore -U synap -d synap_suivi --clean < backups/<fichier>.dump
-```
+Services :
+- `db` : PostgreSQL 17 ;
+- `migrate` : migrations, référentiels et reprise des données, puis s'arrête ;
+- `uploads-init` : droits du volume des documents ;
+- `app` : port 3000, sonde `/api/sante` ;
+- `backup` : base et documents dans `./backups`, chaque jour, conservés 14 jours.
 
 L'application doit être servie en HTTPS derrière un proxy (IIS, Nginx, Traefik…). Les cookies de session
 sont marqués `Secure` en production ; pour un test en HTTP pur, mettre `INSECURE_COOKIES=true`.
@@ -87,7 +88,8 @@ sont marqués `Secure` en production ; pour un test en HTTP pur, mettre `INSECUR
 - **Score de santé (0 à 100)** : moyenne pondérée de six composantes — planning, budget, avancement, risques,
   indicateurs, ressources. Les poids et les seuils de couleur (vert ≥ 75, rouge < 50) se règlent dans
   Administration → Paramètres. Une composante sans donnée est ignorée et son poids réparti sur les autres.
-- **Alertes** : recalculées au maximum toutes les 30 minutes à l'ouverture de l'application, et dédupliquées.
+- **Alertes** : analysées par le moteur de notifications du serveur (rythme réglable dans Administration →
+  Notifications et envois), dédupliquées, envoyées par courriel et Teams selon les préférences de chacun.
   Couvrent les tâches et jalons en retard ou proches, les diligences en retard, les risques critiques, le seuil
   budgétaire, la fin de projet proche, les fiches de temps non soumises et celles à valider.
 - **Activité PTBA** : budget prévu = somme des quatre natures (RH, prestations, investissements, fonctionnement) ;
