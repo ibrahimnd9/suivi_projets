@@ -437,9 +437,17 @@ Le budget d'une activité ne reprenait pas celui des projets.
   - parcours complet par l'interface : 45 contrôles réussis, rejoué une seconde fois sur la même
     instance avec 44 contrôles réussis (la seconde exécution n'a plus à changer le mot de passe
     initial).
-  - La construction des images Docker n'a pas pu être testée ici : le registre des images de
-    base est inaccessible depuis l'environnement de développement. Elle reste à faire sur le
-    serveur, à la première installation.
+- **Recette de l'image Docker** (après fusion dans `main`, commit `fbb4cf5`) :
+  - construction des images `app` et `migrate` en 2 min 25 ; `docker compose up` sur volumes
+    neufs : `uploads-init` et `migrate` terminent avec le code 0 (20 migrations, administrateur
+    créé), `app` passe `healthy`, `/api/sante` répond `{"statut":"ok"}` ;
+  - parcours intégré sur les conteneurs : 45 contrôles réussis sur 45 ;
+  - sauvegarde automatique produite au démarrage (base et documents) ;
+  - redémarrage : aucune migration en attente, administrateur déjà présent, rien n'est recréé ;
+  - limite de l'essai : le dépôt de paquets Alpine est bloqué dans l'environnement de test,
+    l'installation de `libc6-compat` n'a donc pas pu y être rejouée. À cette ligne près, et au
+    passage par le proxy de l'environnement de test près, le Dockerfile est celui du dépôt. Ce dépôt figure désormais dans les accès sortants vérifiés par
+    `scripts/verifier-serveur.sh`.
 - **Mise à jour depuis la version en service (commit `4db7da5`)** :
   - base peuplée avec des diligences dans les cinq anciens statuts, des livrables soumis et
     validés, une notification non envoyée, un planning non ordonné, une fiche de temps et un
