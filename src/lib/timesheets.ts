@@ -160,3 +160,8 @@ export function driftAlert(planned: number, consumed: number, progress: number) 
     message: `${Math.round(consumptionRate)} % du temps prévu est consommé pour ${Math.round(progress)} % d’avancement.`,
   };
 }
+
+/** Projets sur lesquels une personne peut saisir du temps : ceux où elle est membre, chef ou responsable. */
+export function timesheetProjectsWhere(userId: string): Prisma.ProjectWhereInput {
+  return { OR: [{ members: { some: { userId } } }, { leadId: userId }, { ownerId: userId }] };
+}

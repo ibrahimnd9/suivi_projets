@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { requireUser, displayName } from "@/lib/auth/session";
+import { COMMITTEE_PREFIX, activeTeams, committeeLabel, committeeValidators, validatorChoiceValue } from "@/lib/teams";
+import { recordAccessDenied, requireUser, displayName } from "@/lib/auth/session";
+import { isExternal } from "@/lib/auth/permissions";
+import { isInvolved } from "@/lib/external";
 import { getVisibleProject } from "@/lib/projects";
 import {
   availableTransitions,
   canUpdateDiligence,
+  contributionsFrozen,
   diligenceInclude,
   diligenceRoles,
   isLate,
@@ -13,6 +17,7 @@ import {
   submissionBlockers,
   weightTotal,
 } from "@/lib/diligences";
+import { DELIVERABLE_STATUS_LABELS, DELIVERABLE_STATUS_TONES } from "@/lib/deliverable-labels";
 import { ALLOWED_EXTENSION_LIST, MAX_FILE_SIZE, formatFileSize } from "@/lib/storage";
 import { auditAction } from "@/lib/audit-labels";
 import { Badge, EmptyState, PageHeader, ProgressBar, RefBadge, formatDate, formatDateTime } from "@/components/ui";
@@ -22,9 +27,11 @@ import { FileField } from "@/components/file-field";
 import {
   decideDeadline,
   declareDelay,
+  assignTeam,
   deleteContribution,
   requestDeadline,
   saveContribution,
+  setContributionWeight,
   setValidator,
   updateContribution,
   uploadProof,
@@ -40,13 +47,18 @@ export async function generateMetadata({ params }: PageProps<"/projets/[id]/dili
 }
 
 export default async function DiligencePage({ params }: PageProps<"/projets/[id]/diligences/[diligenceId]">) {
-  const user = await requireUser();
+  const user = await requireUser({ allowExternal: true });
   const { id, diligenceId } = await params;
   const project = await getVisibleProject(id, user);
   if (!project) notFound();
 
   const diligence = await db.diligence.findUnique({ where: { id: diligenceId }, include: diligenceInclude });
   if (!diligence || diligence.projectId !== id) notFound();
+  // Un externe n'ouvre que les diligences où il intervient (SF-02).
+  if (isExternal(user) && !isInvolved(user.id, diligence)) {
+    await recordAccessDenied(user, "Diligence hors du périmètre de l’utilisateur externe");
+    notFound();
+  }
 
   const roles = diligenceRoles(user, diligence, project);
   const editable = canUpdateDiligence(user, diligence, project);
@@ -58,6 +70,9 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
   const pendingRequest = diligence.deadlineRequests.find((r) => r.status === "EN_ATTENTE");
   const mine = diligence.contributions.find((c) => c.userId === user.id);
   const closed = ["VALIDEE", "CLOTUREE", "ANNULEE"].includes(diligence.status.code);
+  // Contributions figées pendant l'examen du validateur et après clôture.
+  const frozen = contributionsFrozen(diligence.status.code);
+  const manages = (roles.responsable || roles.lead) && !frozen;
 
   const history = await db.auditLog.findMany({
     where: { entity: "Diligence", entityId: diligenceId },
@@ -65,10 +80,18 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
     take: 15,
   });
 
-  const people = project.members.map((m) => ({ id: m.userId, label: displayName(m.user) }));
+  const people = project.members.map((m) => ({
+    id: m.userId,
+    label: m.user.profile === "EXTERNE" ? `${displayName(m.user)} (externe)` : displayName(m.user),
+    external: m.user.profile === "EXTERNE",
+  }));
   for (const extra of [project.lead, project.owner, diligence.owner]) {
-    if (extra && !people.some((p) => p.id === extra.id)) people.push({ id: extra.id, label: displayName(extra) });
+    if (extra && !people.some((p) => p.id === extra.id)) {
+      people.push({ id: extra.id, label: displayName(extra), external: extra.profile === "EXTERNE" });
+    }
   }
+  const committees = roles.lead ? await activeTeams("COMITE") : [];
+  const teams = manages ? (await activeTeams()).filter((t) => t.kind === "EQUIPE") : [];
   const assignable = people.filter((p) => !diligence.contributions.some((c) => c.userId === p.id));
 
   return (
@@ -88,10 +111,17 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
         {diligence.priority && <RefBadge item={diligence.priority} />}
         {late && <Badge tone="red">En retard</Badge>}
         {diligence.suspendedAt && <Badge tone="amber">Suspendue</Badge>}
+        {/* L'onglet Incidents est fermé aux externes : le lien ne leur est pas montré. */}
+        {diligence.incident && !isExternal(user) && (
+          <Link href={`/projets/${project.id}/incidents?tous=1#incident-${diligence.incident.id}`} className="hover:underline">
+            <Badge tone="red">Action corrective de {diligence.incident.code}</Badge>
+          </Link>
+        )}
         <span className="text-zinc-500">
           Échéance : {formatDate(diligence.dueDate)}
           {diligence.owner && ` · Responsable principal : ${displayName(diligence.owner)}`}
           {diligence.validator && ` · Validateur : ${displayName(diligence.validator)}`}
+          {diligence.validatorTeam && ` · Validation collégiale : ${committeeLabel(diligence.validatorTeam.name)}`}
         </span>
       </div>
 
@@ -142,7 +172,7 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
                     <th>Échéance</th>
                     <th>Avancement</th>
                     <th>Dernier point</th>
-                    {(roles.responsable || roles.lead) && <th />}
+                    {manages && <th />}
                   </tr>
                 </thead>
                 <tbody>
@@ -153,13 +183,34 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
                         {contribution.description && <p className="text-xs text-zinc-500">{contribution.description}</p>}
                         {!contribution.required && <span className="text-xs text-zinc-400">facultative</span>}
                       </td>
-                      <td className="whitespace-nowrap">{Number(contribution.weight)} %</td>
+                      <td className="whitespace-nowrap">
+                        {manages ? (
+                          <ActionForm
+                            action={setContributionWeight.bind(null, diligence.id, contribution.id)}
+                            submitLabel="OK"
+                            className="flex items-center gap-2"
+                          >
+                            <input
+                              name="weight"
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.01"
+                              defaultValue={Number(contribution.weight)}
+                              aria-label={`Part de ${displayName(contribution.user)} (%)`}
+                              className="input w-20 px-2 py-1"
+                            />
+                          </ActionForm>
+                        ) : (
+                          `${Number(contribution.weight)} %`
+                        )}
+                      </td>
                       <td className="whitespace-nowrap">{formatDate(contribution.dueDate)}</td>
                       <td className="w-40">
                         <ProgressBar value={Number(contribution.progress)} />
                       </td>
                       <td className="text-xs text-zinc-600">{contribution.comment ?? "—"}</td>
-                      {(roles.responsable || roles.lead) && (
+                      {manages && (
                         <td className="text-right">
                           <form action={deleteContribution.bind(null, diligence.id, contribution.id)}>
                             <SubmitButton
@@ -178,7 +229,7 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
               </table>
             )}
 
-            {mine && !closed && (
+            {mine && !frozen && (
               <div className="mt-5 rounded-xl border border-brand-100 bg-brand-50/40 p-4">
                 <h3 className="mb-3 text-sm font-semibold text-brand-800">Ma contribution</h3>
                 <ActionForm
@@ -207,7 +258,7 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
               </div>
             )}
 
-            {(roles.responsable || roles.lead) && assignable.length > 0 && (
+            {manages && assignable.length > 0 && (
               <details className="mt-5">
                 <summary className="cursor-pointer list-none text-sm font-semibold text-brand-700">
                   + Confier une contribution
@@ -244,7 +295,62 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
                 </div>
               </details>
             )}
+
+            {manages && teams.length > 0 && (
+              <details className="mt-3">
+                <summary className="cursor-pointer list-none text-sm font-semibold text-brand-700">
+                  + Confier à une équipe
+                </summary>
+                <div className="mt-3">
+                  <ActionForm action={assignTeam.bind(null, diligence.id)} submitLabel="Confier à l’équipe" resetOnSuccess>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="label">Équipe *</label>
+                        <select name="teamId" required className="input">
+                          {teams.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name} ({t.members.length} membre{t.members.length > 1 ? "s" : ""})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="label">Répartition des parts</label>
+                        <select name="mode" defaultValue={total >= 100 ? "egal" : "reste"} className="input">
+                          <option value="reste">Partager le reste non attribué ({Math.max(0, Math.round((100 - total) * 100) / 100)} %)</option>
+                          <option value="egal">Parts égales entre tous les intervenants</option>
+                        </select>
+                      </div>
+                    </div>
+                    <p className="text-xs text-zinc-500">
+                      Les membres actifs qui ne contribuent pas encore sont ajoutés. Un externe doit faire partie de l’équipe du projet.
+                    </p>
+                  </ActionForm>
+                </div>
+              </details>
+            )}
           </section>
+
+          {diligence.requiredDeliverables.length > 0 && (
+            <section className="card p-6">
+              <h2 className="mb-1 font-semibold text-brand-800">Livrables attendus ({diligence.requiredDeliverables.length})</h2>
+              <p className="mb-3 text-sm text-zinc-500">La diligence ne peut être soumise qu’une fois chacun validé (ou annulé).</p>
+              <ul className="space-y-2 text-sm">
+                {diligence.requiredDeliverables.map((d) => (
+                  <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-50 py-1">
+                    {isExternal(user) ? (
+                      <span className="font-medium">{d.name}</span>
+                    ) : (
+                      <Link href={`/projets/${project.id}/livrables#livrable-${d.id}`} className="font-medium text-brand-700 hover:underline">
+                        {d.name}
+                      </Link>
+                    )}
+                    <Badge tone={DELIVERABLE_STATUS_TONES[d.status]}>{DELIVERABLE_STATUS_LABELS[d.status]}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="card p-6">
             <h2 className="mb-1 font-semibold text-brand-800">Pièces justificatives ({diligence.documents.length})</h2>
@@ -411,14 +517,33 @@ export default async function DiligencePage({ params }: PageProps<"/projets/[id]
                   : "Le responsable a qualité pour finaliser ; un validateur reste possible."}
               </p>
               <ActionForm action={setValidator.bind(null, diligence.id)} submitLabel="Enregistrer">
-                <select name="validatorId" defaultValue={diligence.validatorId ?? ""} className="input">
+                <select name="validatorId" defaultValue={validatorChoiceValue(diligence)} className="input">
                   <option value="">— Aucun validateur distinct</option>
-                  {people
-                    .filter((p) => p.id !== diligence.ownerId)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>{p.label}</option>
-                    ))}
+                  <optgroup label="Personnes">
+                    {people
+                      .filter((p) => p.id !== diligence.ownerId && !p.external)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>{p.label}</option>
+                      ))}
+                  </optgroup>
+                  {committees.length > 0 && (
+                    <optgroup label="Comités (validation collégiale)">
+                      {committees.map((c) => (
+                        <option key={c.id} value={`${COMMITTEE_PREFIX}${c.id}`}>{committeeLabel(c.name)}</option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
+                {diligence.validatorTeam && (
+                  <p className="mt-2 text-xs text-zinc-500">
+                    Peuvent valider :{" "}
+                    {diligence.validatorTeam.members
+                      .filter((m) => committeeValidators([m], diligence.ownerId).length > 0)
+                      .map((m) => displayName(m.user))
+                      .join(", ") || "personne"}
+                    .
+                  </p>
+                )}
               </ActionForm>
             </section>
           )}

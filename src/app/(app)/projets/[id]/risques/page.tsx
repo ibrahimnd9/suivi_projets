@@ -126,7 +126,10 @@ export default async function ProjectRisksPage({ params }: PageProps<"/projets/[
     db.refItem.findMany({ where: { kind: "RISK_CATEGORY", active: true }, orderBy: { sortOrder: "asc" } }),
   ]);
 
-  const people = project.members.map((m) => ({ id: m.userId, label: displayName(m.user) }));
+  // Les externes n’interviennent que sur les diligences : ils ne sont pas proposés ici (SF-02).
+  const people = project.members
+    .filter((m) => m.user.profile !== "EXTERNE")
+    .map((m) => ({ id: m.userId, label: displayName(m.user) }));
   const categoryOptions = categories.map((c) => ({ id: c.id, label: c.label }));
   const open = risks.filter((r) => isRiskOpen(r.status));
   const critical = open.filter((r) => riskLevel(r.probability, r.impact).label === "Critique");

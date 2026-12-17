@@ -67,7 +67,7 @@ export default async function StrategyPage({ searchParams }: PageProps<"/strateg
       },
     }),
     db.user.findMany({
-      where: { active: true },
+      where: { active: true, profile: { not: "EXTERNE" } },
       orderBy: [{ lastName: "asc" }],
       select: { id: true, firstName: true, lastName: true },
     }),

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requirePermission, displayName } from "@/lib/auth/session";
-import { Badge, PageHeader, formatDateTime } from "@/components/ui";
+import { Badge, PageHeader, formatDate, formatDateTime } from "@/components/ui";
+import { accessExpired } from "@/lib/auth/permissions";
 import { SubmitButton } from "@/components/submit-button";
 import { setUserActive, updateUser } from "../actions";
 import { loadUserFormOptions } from "../form-options";
@@ -16,7 +17,7 @@ export const metadata: Metadata = { title: "Utilisateur" };
 export default async function EditUserPage({ params }: PageProps<"/admin/utilisateurs/[id]">) {
   const actor = await requirePermission("admin.users");
   const { id } = await params;
-  const user = await db.user.findUnique({ where: { id } });
+  const user = await db.user.findUnique({ where: { id }, include: { organization: true } });
   if (!user) notFound();
 
   const [options, history, reports] = await Promise.all([
@@ -56,6 +57,8 @@ export default async function EditUserPage({ params }: PageProps<"/admin/utilisa
               poleId: user.poleId,
               managerId: user.managerId,
               weeklyCapacityHours: user.weeklyCapacityHours.toString(),
+              organizationId: user.organizationId,
+              accessExpiresAt: user.accessExpiresAt ? user.accessExpiresAt.toISOString().slice(0, 10) : null,
             }}
             {...options}
           />
@@ -72,6 +75,12 @@ export default async function EditUserPage({ params }: PageProps<"/admin/utilisa
             <p className="text-zinc-500">Dernière connexion : {formatDateTime(user.lastLoginAt)}</p>
             <p className="text-zinc-500">Créé le : {formatDateTime(user.createdAt)}</p>
             <p className="text-zinc-500">Collaborateurs rattachés (N-1) : {reports}</p>
+            {user.profile === "EXTERNE" && (
+              <p className={accessExpired(user) ? "font-semibold text-red-600" : "text-zinc-500"}>
+                {user.organization?.name ?? "Organisme non renseigné"} —{" "}
+                {accessExpired(user) ? "accès échu le" : "accès jusqu’au"} {formatDate(user.accessExpiresAt)}
+              </p>
+            )}
 
             <div className="flex flex-wrap gap-2 border-t border-zinc-100 pt-4">
               <ResetPasswordButton userId={user.id} />

@@ -54,6 +54,46 @@ async function readSetting<T>(key: string, fallback: T): Promise<T> {
   return { ...fallback, ...(row.value as Partial<T>) };
 }
 
+/** Envois et escalades (SF-03). */
+export type NotificationSettings = {
+  /** Diligence en retard depuis N jours : N+1 du responsable et chef de projet prévenus */
+  escalationDays: number;
+  /** Retard de N jours : la direction porteuse du projet est prévenue */
+  directionEscalationDays: number;
+  /** Validation en attente depuis N jours : relance du validateur ; 2 N : chef de projet */
+  validationReminderDays: number;
+  /** Jalon dépassé depuis N jours : commanditaire prévenu */
+  milestoneEscalationDays: number;
+  /** Heure locale du récapitulatif quotidien des informations */
+  digestHour: number;
+  digestMinute: number;
+  /** Intervalle d'analyse automatique des alertes (minutes) */
+  scanIntervalMinutes: number;
+};
+
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  escalationDays: 7,
+  directionEscalationDays: 14,
+  validationReminderDays: 5,
+  milestoneEscalationDays: 7,
+  digestHour: 7,
+  digestMinute: 30,
+  scanIntervalMinutes: 15,
+};
+
+export const NOTIFICATION_SETTING_LABELS: Record<keyof NotificationSettings, string> = {
+  escalationDays: "Escalade d’une diligence en retard (jours)",
+  directionEscalationDays: "Escalade à la direction (jours de retard)",
+  validationReminderDays: "Relance d’une validation en attente (jours)",
+  milestoneEscalationDays: "Escalade d’un jalon dépassé (jours)",
+  digestHour: "Heure du récapitulatif",
+  digestMinute: "Minute du récapitulatif",
+  scanIntervalMinutes: "Intervalle d’analyse (minutes)",
+};
+
+export const getNotificationSettings = () =>
+  readSetting<NotificationSettings>("notificationSettings", DEFAULT_NOTIFICATION_SETTINGS);
+
 export const getHealthWeights = () => readSetting<HealthWeights>("healthWeights", DEFAULT_WEIGHTS);
 export const getAlertSettings = () => readSetting<AlertSettings>("alertSettings", DEFAULT_ALERTS);
 
@@ -77,5 +117,20 @@ export async function setLastAlertScan(at: Date) {
     where: { key: "lastAlertScan" },
     update: { value: { at: at.toISOString() } },
     create: { key: "lastAlertScan", value: { at: at.toISOString() } },
+  });
+}
+
+/** Dernière purge du journal (une par jour suffit). */
+export async function getLastAuditPurge(): Promise<Date | null> {
+  const row = await db.appSetting.findUnique({ where: { key: "lastAuditPurge" } });
+  const value = row?.value as { at?: string } | undefined;
+  return value?.at ? new Date(value.at) : null;
+}
+
+export async function setLastAuditPurge(at: Date) {
+  await db.appSetting.upsert({
+    where: { key: "lastAuditPurge" },
+    update: { value: { at: at.toISOString() } },
+    create: { key: "lastAuditPurge", value: { at: at.toISOString() } },
   });
 }

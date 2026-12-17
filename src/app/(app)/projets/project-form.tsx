@@ -26,6 +26,7 @@ export type ProjectFormValues = {
   endDateActual: string | null;
   progress: string;
   strategic: boolean;
+  confidential?: boolean;
   strategicAxisId: string | null;
   strategicObjective: string | null;
   ptbaReference: string | null;
@@ -230,6 +231,13 @@ export function ProjectForm({
               className="accent-brand-600"
             />
             Projet stratégique
+          </label>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="flex items-center gap-2 text-sm text-zinc-700">
+            <input type="checkbox" name="confidential" defaultChecked={values?.confidential ?? false} className="accent-brand-600" />
+            Projet confidentiel
+            <span className="text-xs text-zinc-500">— jamais transmis à l’assistant IA</span>
           </label>
         </div>
         {strategic && (

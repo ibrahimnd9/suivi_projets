@@ -217,15 +217,19 @@ export function ActivityForm({
           ))}
         </div>
 
-        <h3 className="mt-4 mb-3 text-sm font-semibold text-brand-800">Budget exécuté</h3>
+        <h3 className="mt-4 mb-1 text-sm font-semibold text-brand-800">Budget exécuté hors projets</h3>
+        <p className="mb-3 text-xs text-zinc-500">
+          Dépenses portées directement par l’activité. Les engagements et dépenses des projets liés s’y ajoutent
+          automatiquement, au prorata de leur contribution.
+        </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="label">Montant engagé</label>
+            <label className="label">Engagé hors projets</label>
             <input name="committed" inputMode="decimal" defaultValue={values?.committed ?? "0"} className="input" />
             <FieldError state={state} name="committed" />
           </div>
           <div>
-            <label className="label">Montant payé</label>
+            <label className="label">Payé hors projets</label>
             <input name="paid" inputMode="decimal" defaultValue={values?.paid ?? "0"} className="input" />
             <FieldError state={state} name="paid" />
           </div>

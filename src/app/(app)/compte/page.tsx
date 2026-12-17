@@ -3,12 +3,18 @@ import { requireUser } from "@/lib/auth/session";
 import { PROFILE_LABELS } from "@/lib/auth/permissions";
 import { PASSWORD_RULES } from "@/lib/auth/password";
 import { PageHeader, formatDateTime } from "@/components/ui";
+import { ActionForm } from "@/components/action-form";
+import { NOTIFICATION_FAMILIES, type NotificationFamily } from "@/lib/notify/families";
 import { PasswordForm } from "./password-form";
+import { saveEmailPreferences } from "./actions";
+
+// Un externe ne reçoit que des alertes de diligences et de compte
+const EXTERNAL_FAMILIES: NotificationFamily[] = ["DILIGENCES", "COMPTE"];
 
 export const metadata: Metadata = { title: "Mon compte" };
 
 export default async function AccountPage({ searchParams }: PageProps<"/compte">) {
-  const user = await requireUser({ allowPendingPassword: true });
+  const user = await requireUser({ allowPendingPassword: true, allowExternal: true });
   const { premiere } = await searchParams;
 
   return (
@@ -35,6 +41,31 @@ export default async function AccountPage({ searchParams }: PageProps<"/compte">
         <section className="card p-6">
           <h2 className="mb-4 font-semibold text-brand-800">Changer mon mot de passe</h2>
           <PasswordForm rules={PASSWORD_RULES} />
+        </section>
+        <section className="card p-6 lg:col-span-2">
+          <h2 className="mb-1 font-semibold text-brand-800">Notifications par courriel</h2>
+          <p className="mb-4 text-sm text-zinc-500">
+            Toutes les notifications restent visibles dans l’application. Les alertes critiques sont toujours envoyées par courriel ;
+            les simples informations sont regroupées dans un récapitulatif quotidien.
+          </p>
+          <ActionForm action={saveEmailPreferences} submitLabel="Enregistrer mes préférences">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(Object.keys(NOTIFICATION_FAMILIES) as NotificationFamily[])
+                .filter((family) => user.profile !== "EXTERNE" || EXTERNAL_FAMILIES.includes(family))
+                .map((family) => (
+                  <label key={family} className="flex items-center gap-2 text-sm text-zinc-700">
+                    <input
+                      type="checkbox"
+                      name="families"
+                      value={family}
+                      defaultChecked={!user.emailMutedFamilies.includes(family)}
+                      className="accent-brand-600"
+                    />
+                    {NOTIFICATION_FAMILIES[family]}
+                  </label>
+                ))}
+            </div>
+          </ActionForm>
         </section>
       </div>
     </>

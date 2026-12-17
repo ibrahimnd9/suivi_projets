@@ -15,8 +15,9 @@ export async function loadProjectFormOptions() {
     }),
     db.direction.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     db.pole.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    // Responsable, chef de projet et commanditaire sont des rôles internes (SF-02).
     db.user.findMany({
-      where: { active: true },
+      where: { active: true, profile: { not: "EXTERNE" } },
       orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
       select: { id: true, firstName: true, lastName: true },
     }),

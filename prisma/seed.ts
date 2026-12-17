@@ -181,6 +181,56 @@ async function main() {
     if (moved.count > 0) console.log(`Statut ${from} → ${to} : ${moved.count} diligence(s) reprises.`);
   }
 
+  // Diligences antérieures au lot 2 : sans contribution, leur responsable ne pouvait ni saisir
+  // d'avancement ni soumettre, et une diligence « Réalisée » reprise en « Validée » affichait 0 %.
+  // Le responsable principal reçoit la contribution unique à 100 %, achevée si la diligence l'est.
+  const orphans = await db.diligence.findMany({
+    where: { ownerId: { not: null }, contributions: { none: {} } },
+    select: { id: true, ownerId: true, closedAt: true, status: { select: { code: true } } },
+  });
+  for (const diligence of orphans) {
+    const done = diligence.status.code === "VALIDEE" || diligence.status.code === "CLOTUREE";
+    await db.diligenceContribution.create({
+      data: {
+        diligenceId: diligence.id,
+        userId: diligence.ownerId!,
+        weight: 100,
+        progress: done ? 100 : 0,
+        doneAt: done ? (diligence.closedAt ?? new Date()) : null,
+        required: true,
+        description: "Réalisation de la diligence",
+      },
+    });
+    await db.diligence.update({ where: { id: diligence.id }, data: { progress: done ? 100 : 0 } });
+  }
+  if (orphans.length > 0) console.log(`Contributions reprises : ${orphans.length} diligence(s).`);
+
+  // Ordonnancement du planning (SF-05) : le formulaire enregistrait toujours le rang 0, d'où
+  // un tri alphabétique « Phase 1, Phase 10, Phase 2 ». Chaque groupe d'éléments frères dont
+  // les rangs se répètent est renuméroté par pas de 10 dans l'ordre naturel des libellés.
+  // Un groupe déjà ordonné n'est pas touché : la reprise peut être rejouée sans effet.
+  // Même règle que src/lib/ordering.ts, recopiée ici : l'image de migration ne contient que prisma/.
+  const SORT_STEP = 10;
+  const collator = new Intl.Collator("fr", { numeric: true, sensitivity: "base" });
+  const compareSiblings = (a: { sortOrder: number; name: string }, b: { sortOrder: number; name: string }) =>
+    a.sortOrder - b.sortOrder || collator.compare(a.name, b.name);
+  const workItems = await db.workItem.findMany({ select: { id: true, projectId: true, parentId: true, name: true, sortOrder: true } });
+  const groups = new Map<string, typeof workItems>();
+  for (const item of workItems) {
+    const key = `${item.projectId}:${item.parentId ?? ""}`;
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  let renumbered = 0;
+  for (const siblings of groups.values()) {
+    if (new Set(siblings.map((s) => s.sortOrder)).size === siblings.length) continue;
+    siblings.sort(compareSiblings);
+    for (const [index, item] of siblings.entries()) {
+      await db.workItem.update({ where: { id: item.id }, data: { sortOrder: (index + 1) * SORT_STEP } });
+    }
+    renumbered += siblings.length;
+  }
+  if (renumbered > 0) console.log(`Planning : ${renumbered} élément(s) renuméroté(s).`);
+
   // Organisation minimale
   const dg = await db.direction.upsert({
     where: { code: "DG" },

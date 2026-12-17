@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireUser, displayName } from "@/lib/auth/session";
+import { requireUser, displayName, recordAccessDenied } from "@/lib/auth/session";
+import { notifyUsers } from "@/lib/diligences";
 import { audit } from "@/lib/audit";
 import {
   canReview,
   getOrCreateTimesheet,
+  timesheetProjectsWhere,
   isEditable,
   MAX_HOURS_PER_DAY,
   MIN_HOURS_PER_ENTRY,
@@ -58,6 +60,12 @@ export async function saveTimeEntry(entryId: string | null, _: FormState, formDa
     if (!item || (data.projectId && item.projectId !== data.projectId)) {
       return { fieldErrors: { workItemId: ["Cet élément n’appartient pas au projet choisi."] } };
     }
+    data.projectId = item.projectId;
+  }
+  // Même règle que la liste proposée : on ne saisit du temps que sur ses propres projets (SF-11).
+  if (data.projectId && !(await db.project.count({ where: { id: data.projectId, ...timesheetProjectsWhere(user.id) } }))) {
+    await recordAccessDenied(user, "Saisie de temps sur un projet dont l’utilisateur n’est pas membre");
+    return { fieldErrors: { projectId: ["Vous ne pouvez saisir du temps que sur les projets auxquels vous participez."] } };
   }
 
   const sameDay = sheet.entries.filter(
@@ -151,6 +159,19 @@ export async function reviewTimesheet(
     field: "Statut",
     oldValue: "Soumise",
     newValue: decision === "VALIDE" ? `Validée (${formatHours(totalHours(sheet.entries))})` : `Rejetée : ${comment}`,
+  });
+
+  // La personne est prévenue de la décision ; le motif d'un rejet lui est transmis.
+  await notifyUsers([sheet.userId], {
+    level: decision === "VALIDE" ? "INFO" : "ALERTE",
+    category: decision === "VALIDE" ? "TEMPS_VALIDE" : "TEMPS_REJETE",
+    title:
+      decision === "VALIDE"
+        ? `Fiche de temps validée — semaine du ${weekKey(sheet.weekStart)}`
+        : `Fiche de temps rejetée — semaine du ${weekKey(sheet.weekStart)}`,
+    body: comment || undefined,
+    link: `/temps?semaine=${weekKey(sheet.weekStart)}`,
+    dedupeKey: `temps-decision:${timesheetId}:${new Date().toISOString()}`,
   });
 
   revalidatePath("/temps/validation");

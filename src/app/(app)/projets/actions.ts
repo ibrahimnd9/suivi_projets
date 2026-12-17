@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { refreshActivitiesOfProject } from "@/lib/ptba";
 import { displayName, requireUser } from "@/lib/auth/session";
-import { can, canEditProject } from "@/lib/auth/permissions";
+import { accessExpired, can, canEditProject, EXTERNAL_PROJECT_ROLES } from "@/lib/auth/permissions";
 import { audit, auditChanges } from "@/lib/audit";
 import { nextProjectCode } from "@/lib/projects";
 import { parseFieldValue, suggestFieldCode } from "@/lib/custom-fields";
@@ -55,6 +56,10 @@ const projectSchema = z
       .string()
       .optional()
       .transform((v) => v === "on"),
+    confidential: z
+      .string()
+      .optional()
+      .transform((v) => v === "on"),
     strategicAxisId: optionalId,
     strategicObjective: optionalText,
     ptbaReference: optionalText,
@@ -87,6 +92,7 @@ const FIELD_LABELS = {
   endDateActual: "Date de fin réelle",
   progress: "Avancement (%)",
   strategic: "Projet stratégique",
+  confidential: "Projet confidentiel",
   strategicAxis: "Axe stratégique",
   strategicObjective: "Objectif stratégique",
   ptbaReference: "Lien avec le PTBA",
@@ -115,6 +121,7 @@ type ProjectWithRefs = {
   endDateActual: Date | null;
   progress: unknown;
   strategic: boolean;
+  confidential: boolean;
   strategicAxis: { label: string } | null;
   strategicObjective: string | null;
   ptbaReference: string | null;
@@ -147,6 +154,7 @@ function auditView(p: ProjectWithRefs) {
     endDateActual: asDate(p.endDateActual),
     progress: String(p.progress),
     strategic: p.strategic ? "Oui" : "Non",
+    confidential: p.confidential ? "Oui" : "Non",
     strategicAxis: p.strategicAxis?.label ?? null,
     strategicObjective: p.strategicObjective,
     ptbaReference: p.ptbaReference,
@@ -179,6 +187,20 @@ async function checkPoleBelongsToDirection(poleId: string | null, directionId: s
   return null;
 }
 
+/** Responsable, chef de projet et commanditaire sont des rôles internes (SF-02). */
+async function checkInternalRoles(data: { sponsorId: string | null; ownerId: string | null; leadId: string | null }) {
+  const ids = [data.sponsorId, data.ownerId, data.leadId].filter((id): id is string => !!id);
+  if (ids.length === 0) return null;
+  const externals = await db.user.findMany({ where: { id: { in: ids }, profile: "EXTERNE" }, select: { id: true } });
+  if (externals.length === 0) return null;
+  const message = ["Un utilisateur externe ne peut pas tenir ce rôle."];
+  const fieldErrors: Record<string, string[]> = {};
+  for (const field of ["sponsorId", "ownerId", "leadId"] as const) {
+    if (externals.some((e) => e.id === data[field])) fieldErrors[field] = message;
+  }
+  return { fieldErrors };
+}
+
 export async function createProject(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   if (!can(user.profile, "projects.create")) return { error: "Vous n’êtes pas autorisé à créer un projet." };
@@ -188,6 +210,8 @@ export async function createProject(_: FormState, formData: FormData): Promise<F
   const data = parsed.data;
   const poleError = await checkPoleBelongsToDirection(data.poleId, data.directionId);
   if (poleError) return poleError;
+  const roleError = await checkInternalRoles(data);
+  if (roleError) return roleError;
 
   const project = await db.project.create({
     data: { ...data, code: await nextProjectCode(), createdById: user.id },
@@ -226,8 +250,11 @@ export async function updateProject(projectId: string, _: FormState, formData: F
   const data = parsed.data;
   const poleError = await checkPoleBelongsToDirection(data.poleId, data.directionId);
   if (poleError) return poleError;
+  const roleError = await checkInternalRoles(data);
+  if (roleError) return roleError;
 
   const after = await db.project.update({ where: { id: projectId }, data, include: withRefs });
+  if (Number(before.progress) !== Number(after.progress)) await refreshActivitiesOfProject(projectId);
 
   // Maintien de l'équipe : le chef et le responsable restent membres
   for (const [userId, role] of [
@@ -280,6 +307,18 @@ export async function saveMember(projectId: string, _: FormState, formData: Form
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { userId, role, plannedHours } = parsed.data;
 
+  // Invitation d'un externe (SF-02) : compte valide, organisme actif, rôle limité.
+  const invited = await db.user.findUnique({ where: { id: userId }, include: { organization: true } });
+  if (!invited || !invited.active) return { error: "Utilisateur introuvable ou désactivé." };
+  const external = invited.profile === "EXTERNE";
+  if (external) {
+    if (accessExpired(invited) || !invited.accessExpiresAt) return { error: "L’accès de cet utilisateur externe a pris fin." };
+    if (!invited.organization?.active) return { error: "L’organisme de cet utilisateur externe est désactivé." };
+    if (!EXTERNAL_PROJECT_ROLES.includes(role)) {
+      return { error: "Un utilisateur externe est invité comme membre de l’équipe ou observateur." };
+    }
+  }
+
   // Écritures et lectures en séquence : l'adaptateur PostgreSQL partage une connexion
   const member = await db.projectMember.upsert({
     where: { projectId_userId: { projectId, userId } },
@@ -291,15 +330,95 @@ export async function saveMember(projectId: string, _: FormState, formData: Form
 
   await audit({
     actor: context.user,
-    action: "UPDATE",
+    action: external ? "INVITE" : "UPDATE",
     entity: "Projet",
     entityId: projectId,
     entityLabel: `${project.code} — ${project.name}`,
     field: "Équipe",
-    newValue: `${displayName(member.user)} — ${role}`,
+    newValue: external
+      ? `${displayName(member.user)} (${invited.organization!.name}) — ${role}, accès jusqu’au ${invited.accessExpiresAt!.toISOString().slice(0, 10)}`
+      : `${displayName(member.user)} — ${role}`,
   });
+  if (external) {
+    await db.notification.create({
+      data: {
+        userId,
+        level: "INFO",
+        category: "INVITATION_PROJET",
+        title: `Invitation au projet ${project.code} — ${project.name}`,
+        body: "Vous accédez aux diligences et aux pièces qui vous seront confiées dans ce projet.",
+        link: "/mes-actions",
+        dedupeKey: `invitation:${projectId}:${userId}:${Date.now()}`,
+      },
+    });
+  }
   revalidatePath(`/projets/${projectId}/equipe`);
   return { success: `${displayName(member.user)} fait partie de l’équipe.` };
+}
+
+/**
+ * Ajoute en une fois les membres d'une équipe ou d'un comité à l'équipe du projet (SF-04),
+ * avec le rôle « Membre ». Les personnes déjà affectées gardent leur rôle ; un externe n'est
+ * retenu que si son accès et son organisme sont valides (SF-02), et il reçoit son invitation.
+ */
+export async function addTeamToProject(projectId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const context = await requireEditableProject(projectId);
+  if ("error" in context) return { error: context.error };
+  const team = await db.team.findUnique({
+    where: { id: String(formData.get("teamId") ?? "") },
+    include: { members: { include: { user: { include: { organization: true } } } } },
+  });
+  if (!team || !team.active) return { error: "Équipe introuvable ou désactivée." };
+  const project = await db.project.findUniqueOrThrow({ where: { id: projectId }, include: { members: true } });
+  const present = new Set(project.members.map((m) => m.userId));
+
+  const skipped: string[] = [];
+  const added = team.members
+    .map((m) => m.user)
+    .filter((u) => {
+      if (present.has(u.id)) return false;
+      const valid =
+        u.active && (u.profile !== "EXTERNE" || (!!u.accessExpiresAt && !accessExpired(u) && !!u.organization?.active));
+      if (!valid) skipped.push(displayName(u));
+      return valid;
+    });
+  if (added.length === 0) {
+    return { error: skipped.length ? `Aucun membre ajouté (compte désactivé ou accès échu : ${skipped.join(", ")}).` : "Tous les membres de cette équipe font déjà partie du projet." };
+  }
+
+  await db.projectMember.createMany({
+    data: added.map((u) => ({ projectId, userId: u.id, role: "MEMBRE" as const })),
+    skipDuplicates: true,
+  });
+  const externals = added.filter((u) => u.profile === "EXTERNE");
+  await audit({
+    actor: context.user,
+    action: externals.length ? "INVITE" : "UPDATE",
+    entity: "Projet",
+    entityId: projectId,
+    entityLabel: `${project.code} — ${project.name}`,
+    field: "Équipe",
+    newValue: `Équipe ${team.name} : ${added
+      .map((u) => (u.profile === "EXTERNE" ? `${displayName(u)} (${u.organization!.name}, accès jusqu’au ${u.accessExpiresAt!.toISOString().slice(0, 10)})` : displayName(u)))
+      .join(", ")} — MEMBRE`,
+  });
+  for (const u of externals) {
+    await db.notification.create({
+      data: {
+        userId: u.id,
+        level: "INFO",
+        category: "INVITATION_PROJET",
+        title: `Invitation au projet ${project.code} — ${project.name}`,
+        body: "Vous accédez aux diligences et aux pièces qui vous seront confiées dans ce projet.",
+        link: "/mes-actions",
+        dedupeKey: `invitation:${projectId}:${u.id}:${Date.now()}`,
+      },
+    });
+  }
+  revalidatePath(`/projets/${projectId}/equipe`);
+  return {
+    success: `${added.length} personne(s) ajoutée(s) depuis « ${team.name} ».${skipped.length ? ` Non ajouté(s) : ${skipped.join(", ")}.` : ""}`,
+  };
 }
 
 export async function removeMember(projectId: string, memberId: string) {

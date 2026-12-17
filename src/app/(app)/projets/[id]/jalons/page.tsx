@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { canEditProject } from "@/lib/auth/permissions";
 import { getVisibleProject } from "@/lib/projects";
-import { milestoneState } from "@/lib/planning";
+import { milestoneState, workItemOptions } from "@/lib/planning";
 import { MILESTONE_STATUS_LABELS } from "@/lib/planning-labels";
 import { Badge, EmptyState, RefBadge, formatDate } from "@/components/ui";
 import { ActionForm } from "@/components/action-form";
@@ -104,13 +104,14 @@ export default async function ProjectMilestonesPage({ params }: PageProps<"/proj
       orderBy: { dueDate: "asc" },
     }),
     db.refItem.findMany({ where: { kind: "PRIORITY", active: true }, orderBy: { sortOrder: "asc" } }),
-    db.workItem.findMany({ where: { projectId: id }, orderBy: { sortOrder: "asc" } }),
+    workItemOptions(id),
   ]);
 
   const now = new Date();
   const people = project.members.map((m) => ({ id: m.userId, label: displayName(m.user) }));
   const criticalityOptions = criticalities.map((c) => ({ id: c.id, label: c.label }));
-  const workItemOptions = workItems.map((w) => ({ id: w.id, label: w.name }));
+  // Libellés numérotés, dans l’ordre du planning (SF-05).
+  const workItemChoices = workItems.map((w) => ({ id: w.id, label: w.label }));
   const overdue = milestones.filter((m) => milestoneState(m, now).tone === "red").length;
 
   return (
@@ -134,7 +135,7 @@ export default async function ProjectMilestonesPage({ params }: PageProps<"/proj
         <section className="card p-5">
           <h2 className="mb-4 font-semibold text-brand-800">Ajouter un jalon</h2>
           <ActionForm action={saveMilestone.bind(null, project.id, null)} submitLabel="Ajouter" resetOnSuccess>
-            <MilestoneFields people={people} criticalities={criticalityOptions} workItems={workItemOptions} />
+            <MilestoneFields people={people} criticalities={criticalityOptions} workItems={workItemChoices} />
           </ActionForm>
         </section>
       )}
@@ -182,7 +183,7 @@ export default async function ProjectMilestonesPage({ params }: PageProps<"/proj
                                 values={milestone}
                                 people={people}
                                 criticalities={criticalityOptions}
-                                workItems={workItemOptions}
+                                workItems={workItemChoices}
                               />
                             </ActionForm>
                             <form action={deleteMilestone.bind(null, project.id, milestone.id)} className="border-t border-zinc-100 pt-4">

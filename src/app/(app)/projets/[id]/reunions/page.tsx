@@ -117,7 +117,10 @@ export default async function ProjectMeetingsPage({ params }: PageProps<"/projet
     db.refItem.findMany({ where: { kind: "MEETING_TYPE", active: true }, orderBy: { sortOrder: "asc" } }),
   ]);
 
-  const people = project.members.map((m) => ({ id: m.userId, label: displayName(m.user) }));
+  // Les externes n’interviennent que sur les diligences : ils ne sont pas proposés ici (SF-02).
+  const people = project.members
+    .filter((m) => m.user.profile !== "EXTERNE")
+    .map((m) => ({ id: m.userId, label: displayName(m.user) }));
   const typeOptions = types.map((t) => ({ id: t.id, label: t.label }));
   const meetingOptions = meetings.map((m) => ({ id: m.id, label: `${formatDate(m.date)} — ${m.subject}` }));
 

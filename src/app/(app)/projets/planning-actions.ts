@@ -12,7 +12,9 @@ import {
   wouldCreateCycle,
   WORK_ITEM_LABELS,
   allowedChildKinds,
+  nextSortOrder,
 } from "@/lib/planning";
+import { compareSiblings, SORT_STEP } from "@/lib/ordering";
 import { DependencyKind, MilestoneStatus, WorkItemKind } from "@/generated/prisma/enums";
 import type { FormState } from "@/components/ui";
 
@@ -57,7 +59,6 @@ const workItemSchema = z
       .optional()
       .transform((v) => (v?.trim() ? Number(v.replace(",", ".")) : null))
       .refine((v) => v === null || (Number.isFinite(v) && v >= 0), "Nombre d’heures invalide."),
-    sortOrder: z.coerce.number().int().min(0).max(9999),
     assignees: z.string().optional(),
   })
   .refine((d) => !d.startDate || !d.endDate || d.endDate >= d.startDate, {
@@ -140,7 +141,9 @@ export async function saveWorkItem(
   if (itemId) {
     const before = await db.workItem.findUnique({ where: { id: itemId }, include: itemInclude });
     if (!before || before.projectId !== projectId) return { error: "Élément introuvable." };
-    const after = await db.workItem.update({ where: { id: itemId }, data, include: itemInclude });
+    // Changement de rattachement : l'élément prend place à la suite de ses nouveaux frères.
+    const sortOrder = before.parentId === data.parentId ? before.sortOrder : await nextSortOrder(projectId, data.parentId);
+    const after = await db.workItem.update({ where: { id: itemId }, data: { ...data, sortOrder }, include: itemInclude });
     await db.workItemAssignee.deleteMany({ where: { workItemId: itemId, userId: { notIn: assigneeIds } } });
     for (const userId of assigneeIds) {
       await db.workItemAssignee.upsert({
@@ -156,7 +159,9 @@ export async function saveWorkItem(
       ITEM_LABELS,
     );
   } else {
-    const created = await db.workItem.create({ data: { ...data, projectId } });
+    // Rang attribué automatiquement : à la suite des éléments de même rattachement (SF-05).
+    const sortOrder = await nextSortOrder(projectId, data.parentId);
+    const created = await db.workItem.create({ data: { ...data, projectId, sortOrder } });
     for (const userId of assigneeIds) {
       await db.workItemAssignee.create({ data: { workItemId: created.id, userId } });
     }
@@ -173,6 +178,66 @@ export async function saveWorkItem(
   revalidatePath(`/projets/${projectId}/planification`);
   revalidatePath(`/projets/${projectId}`);
   return { success: itemId ? "Élément mis à jour." : "Élément ajouté au planning." };
+}
+
+// ─── Ordonnancement (SF-05) ─────────────────────────────────────────────────
+
+/**
+ * Enregistre un nouvel ordre pour les éléments d'un même rattachement. `orderedIds` doit
+ * contenir exactement les frères concernés ; ils sont renumérotés par pas de 10.
+ */
+async function applySiblingOrder(
+  context: { user: { id: string; firstName: string; lastName: string } },
+  projectId: string,
+  parentId: string | null,
+  orderedIds: string[],
+): Promise<FormState> {
+  const siblings = await db.workItem.findMany({ where: { projectId, parentId } });
+  const known = new Set(siblings.map((s) => s.id));
+  if (orderedIds.length !== siblings.length || new Set(orderedIds).size !== orderedIds.length || orderedIds.some((id) => !known.has(id))) {
+    return { error: "Le planning a changé entre-temps : rechargez la page et recommencez." };
+  }
+  const before = [...siblings].sort(compareSiblings).map((s) => s.name);
+  for (const [index, id] of orderedIds.entries()) {
+    await db.workItem.update({ where: { id }, data: { sortOrder: (index + 1) * SORT_STEP } });
+  }
+  const after = orderedIds.map((id) => siblings.find((s) => s.id === id)!.name);
+  if (before.join("|") !== after.join("|")) {
+    const parent = parentId ? await db.workItem.findUnique({ where: { id: parentId }, select: { name: true } }) : null;
+    await audit({
+      actor: context.user,
+      action: "UPDATE",
+      entity: "Planning",
+      entityId: parentId ?? projectId,
+      entityLabel: parent?.name ?? "Premier niveau du planning",
+      field: "Ordre",
+      oldValue: before.join(" · "),
+      newValue: after.join(" · "),
+    });
+  }
+  revalidatePath(`/projets/${projectId}/planification`);
+  return { success: "Ordre enregistré." };
+}
+
+/** Réordonnancement par glisser-déposer : nouvel ordre complet des frères. */
+export async function reorderWorkItems(projectId: string, parentId: string | null, orderedIds: string[]) {
+  const context = await requireEditableProject(projectId);
+  if ("error" in context) return { error: context.error };
+  return applySiblingOrder(context, projectId, parentId, orderedIds);
+}
+
+/** Déplacement d'un cran vers le haut ou le bas parmi ses frères (boutons, utilisable au clavier). */
+export async function moveWorkItem(projectId: string, itemId: string, direction: "up" | "down") {
+  const context = await requireEditableProject(projectId);
+  if ("error" in context) return;
+  const item = await db.workItem.findUnique({ where: { id: itemId } });
+  if (!item || item.projectId !== projectId) return;
+  const siblings = (await db.workItem.findMany({ where: { projectId, parentId: item.parentId } })).sort(compareSiblings);
+  const index = siblings.findIndex((s) => s.id === itemId);
+  const target = direction === "up" ? index - 1 : index + 1;
+  if (target < 0 || target >= siblings.length) return;
+  [siblings[index], siblings[target]] = [siblings[target], siblings[index]];
+  await applySiblingOrder(context, projectId, item.parentId, siblings.map((s) => s.id));
 }
 
 export async function deleteWorkItem(projectId: string, itemId: string) {

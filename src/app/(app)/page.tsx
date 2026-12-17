@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
-import { can, PROFILE_LABELS } from "@/lib/auth/permissions";
+import { redirect } from "next/navigation";
+import { can, isExternal, PROFILE_LABELS } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
+import { READ_ACTIONS } from "@/lib/audit-labels";
 import { PageHeader } from "@/components/ui";
 
 const HOME_BLOCKS = {
@@ -9,6 +11,7 @@ const HOME_BLOCKS = {
   MANAGER: ["Mes projets", "Avancement", "Risques", "Diligences", "KPI", "Validations de temps"],
   DIRECTION: ["Portefeuille", "Projets à risque", "Projets en retard", "Budget", "Indicateurs", "Alertes"],
   ADMIN: ["Portefeuille", "Utilisateurs", "Référentiels", "Journal d’activité"],
+  EXTERNE: ["Mes diligences", "Mes alertes"],
 } as const;
 
 function loadAdminStats() {
@@ -17,13 +20,15 @@ function loadAdminStats() {
     db.user.count({ where: { active: true } }),
     db.direction.count({ where: { active: true } }),
     db.pole.count({ where: { active: true } }),
-    db.auditLog.count({ where: { createdAt: { gte: since } } }),
+    db.auditLog.count({ where: { createdAt: { gte: since }, action: { notIn: READ_ACTIONS } } }),
   ]);
 }
 
 export default async function HomePage({ searchParams }: PageProps<"/">) {
-  const user = await requireUser();
+  const user = await requireUser({ allowExternal: true });
   const { refus } = await searchParams;
+  // L'accueil d'un utilisateur externe est sa page « Mes actions », seule vue qui lui est ouverte.
+  if (isExternal(user)) redirect(refus ? "/mes-actions?refus=1" : "/mes-actions");
 
   const stats = can(user.profile, "admin.users") ? await loadAdminStats() : null;
 

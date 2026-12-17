@@ -3,11 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireUser, displayName } from "@/lib/auth/session";
+import { recordAccessDenied, requireUser, displayName } from "@/lib/auth/session";
+import { canViewProject, isExternal } from "@/lib/auth/permissions";
+import { isInvolved } from "@/lib/external";
 import { audit } from "@/lib/audit";
 import {
   availableTransitions,
   canUpdateDiligence,
+  contributionsFrozen,
   diligenceInclude,
   diligenceRoles,
   needsValidator,
@@ -17,6 +20,7 @@ import {
   weightTotal,
   type DiligenceStatusCode,
 } from "@/lib/diligences";
+import { checkValidatorChoice, committeeLabel, committeeValidators, equalShares, isUsableMember, parseValidatorChoice } from "@/lib/teams";
 import { deleteStoredFile, fileTypeError, safeFileName, storageErrorMessage, storeFile } from "@/lib/storage";
 import type { FormState } from "@/components/ui";
 
@@ -25,16 +29,23 @@ const optionalText = z
   .optional()
   .transform((v) => (v?.trim() ? v.trim() : null));
 
-/** Charge la diligence, son projet et les droits de l'utilisateur courant. */
+/**
+ * Charge la diligence, son projet et les droits de l'utilisateur courant. Un externe n'agit
+ * que sur une diligence où il intervient, dans un projet dont il est toujours membre (SF-02).
+ */
 async function context(diligenceId: string) {
-  const user = await requireUser();
+  const user = await requireUser({ allowExternal: true });
   const diligence = await db.diligence.findUnique({ where: { id: diligenceId }, include: diligenceInclude });
   if (!diligence) return { error: "Diligence introuvable." as const };
   const project = await db.project.findUnique({
     where: { id: diligence.projectId },
-    select: { id: true, ownerId: true, leadId: true, directionId: true },
+    select: { id: true, ownerId: true, leadId: true, directionId: true, members: { select: { userId: true, role: true } } },
   });
   if (!project) return { error: "Projet introuvable." as const };
+  if (isExternal(user) && !(canViewProject(user, project) && isInvolved(user.id, diligence))) {
+    await recordAccessDenied(user, "Diligence hors du périmètre de l’utilisateur externe", `diligence ${diligenceId}`);
+    return { error: "Diligence introuvable." as const };
+  }
   return { user, diligence, project, roles: diligenceRoles(user, diligence, project) };
 }
 
@@ -63,6 +74,7 @@ export async function saveContribution(diligenceId: string, _: FormState, formDa
   if (!ctx.roles.responsable && !ctx.roles.lead) {
     return { error: "Seuls le responsable principal et le chef de projet répartissent les contributions." };
   }
+  if (contributionsFrozen(ctx.diligence.status.code)) return { error: "La diligence est en validation ou clôturée : ses contributions sont figées." };
   const parsed = contributionSchema.safeParse({
     userId: formData.get("userId") ?? "",
     weight: formData.get("weight") ?? 0,
@@ -115,10 +127,156 @@ export async function saveContribution(diligenceId: string, _: FormState, formDa
   return { success: "Contribution enregistrée." };
 }
 
+/** Modifie la part d'une contribution existante, pour répartir la diligence entre intervenants. */
+export async function setContributionWeight(
+  diligenceId: string,
+  contributionId: string,
+  _: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const ctx = await context(diligenceId);
+  if ("error" in ctx) return { error: ctx.error };
+  if (!ctx.roles.responsable && !ctx.roles.lead) {
+    return { error: "Seuls le responsable principal et le chef de projet répartissent les contributions." };
+  }
+  if (contributionsFrozen(ctx.diligence.status.code)) {
+    return { error: "La diligence est en validation ou clôturée : ses contributions sont figées." };
+  }
+  const contribution = ctx.diligence.contributions.find((c) => c.id === contributionId);
+  if (!contribution) return { error: "Contribution introuvable." };
+
+  const parsed = z.coerce.number().min(0, "Pondération invalide.").max(100, "Pondération invalide.").safeParse(formData.get("weight"));
+  if (!parsed.success) return { error: "Pondération invalide : saisir une valeur entre 0 et 100." };
+  const weight = parsed.data;
+  const others = ctx.diligence.contributions.filter((c) => c.id !== contributionId);
+  if (weightTotal([...others, { weight }]) > 100) {
+    return { error: `La somme des pondérations dépasserait 100 % (déjà ${weightTotal(others)} % répartis).` };
+  }
+
+  await db.diligenceContribution.update({ where: { id: contributionId }, data: { weight } });
+  const progress = await refreshDiligenceProgress(diligenceId);
+  await audit({
+    actor: ctx.user,
+    action: "UPDATE",
+    entity: "Diligence",
+    entityId: diligenceId,
+    entityLabel: ctx.diligence.title,
+    field: `Pondération — ${label(contribution.user)}`,
+    oldValue: `${Number(contribution.weight)} %`,
+    newValue: `${weight} %`,
+  });
+  refresh(ctx.project.id, diligenceId);
+  return { success: `Part enregistrée. Avancement consolidé : ${progress} %.` };
+}
+
+/**
+ * Confie la diligence à une équipe (SF-04) : ses membres actifs deviennent contributeurs.
+ * « reste » répartit à parts égales ce qui n'est pas encore attribué, sans toucher aux parts
+ * existantes ; « egal » répartit 100 % à parts égales entre tous les intervenants.
+ * Un externe n'est retenu que s'il est membre de l'équipe du projet (SF-02).
+ */
+export async function assignTeam(diligenceId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await context(diligenceId);
+  if ("error" in ctx) return { error: ctx.error };
+  if (!ctx.roles.responsable && !ctx.roles.lead) {
+    return { error: "Seuls le responsable principal et le chef de projet répartissent les contributions." };
+  }
+  if (contributionsFrozen(ctx.diligence.status.code)) {
+    return { error: "La diligence est en validation ou clôturée : ses contributions sont figées." };
+  }
+  const teamId = String(formData.get("teamId") ?? "");
+  const mode = formData.get("mode") === "egal" ? "egal" : "reste";
+  const team = await db.team.findUnique({
+    where: { id: teamId },
+    include: { members: { include: { user: { include: { organization: { select: { active: true } } } } } } },
+  });
+  if (!team || !team.active || team.kind !== "EQUIPE") return { error: "Équipe introuvable ou désactivée." };
+
+  const projectMembers = new Set(ctx.project.members.map((m) => m.userId));
+  const already = new Set(ctx.diligence.contributions.map((c) => c.userId));
+  const skipped: string[] = [];
+  const incoming = team.members
+    .map((m) => m.user)
+    .filter((u) => {
+      if (already.has(u.id)) return false;
+      if (!isUsableMember(u)) return false;
+      if (u.profile === "EXTERNE" && !projectMembers.has(u.id)) {
+        skipped.push(label(u));
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => label(a).localeCompare(label(b), "fr"));
+  if (incoming.length === 0) {
+    return {
+      error: skipped.length
+        ? `Aucun membre à ajouter : ${skipped.join(", ")} (externe) doit d’abord être invité dans l’équipe du projet.`
+        : "Tous les membres actifs de cette équipe contribuent déjà à la diligence.",
+    };
+  }
+
+  const existing = ctx.diligence.contributions;
+  let newShares: number[];
+  const reweighted: { id: string; name: string; before: number; after: number }[] = [];
+  if (mode === "egal") {
+    const shares = equalShares(100, existing.length + incoming.length);
+    existing.forEach((c, i) => {
+      if (Number(c.weight) !== shares[i]) reweighted.push({ id: c.id, name: label(c.user), before: Number(c.weight), after: shares[i] });
+    });
+    newShares = shares.slice(existing.length);
+  } else {
+    newShares = equalShares(Math.max(0, 100 - weightTotal(existing)), incoming.length);
+  }
+
+  for (const change of reweighted) {
+    await db.diligenceContribution.update({ where: { id: change.id }, data: { weight: change.after } });
+  }
+  await db.diligenceContribution.createMany({
+    data: incoming.map((u, i) => ({ diligenceId, userId: u.id, weight: newShares[i], required: true })),
+    skipDuplicates: true,
+  });
+  const progress = await refreshDiligenceProgress(diligenceId);
+  await audit({
+    actor: ctx.user,
+    action: "UPDATE",
+    entity: "Diligence",
+    entityId: diligenceId,
+    entityLabel: ctx.diligence.title,
+    field: `Contributions — équipe ${team.name}`,
+    oldValue: reweighted.length ? reweighted.map((c) => `${c.name} ${c.before} %`).join(" · ") : null,
+    newValue: [
+      ...reweighted.map((c) => `${c.name} ${c.after} %`),
+      ...incoming.map((u, i) => `${label(u)} ${newShares[i]} % (ajout)`),
+    ].join(" · "),
+  });
+  for (const [i, u] of incoming.entries()) {
+    await notifyUsers([u.id], {
+      level: "INFO",
+      category: "DILIGENCE_AFFECTATION",
+      title: `Contribution attendue : ${ctx.diligence.title}`,
+      body: `Confiée à l’équipe ${team.name} : ${newShares[i]} % de la diligence vous sont confiés.`,
+      link: `/projets/${ctx.project.id}/diligences/${diligenceId}`,
+      dedupeKey: `contribution:${diligenceId}:${u.id}`,
+    });
+  }
+  refresh(ctx.project.id, diligenceId);
+  const total = weightTotal([...existing.map((c) => ({ weight: reweighted.find((r) => r.id === c.id)?.after ?? Number(c.weight) })), ...newShares.map((weight) => ({ weight }))]);
+  const notes = [
+    `${incoming.length} contributeur(s) ajouté(s) depuis l’équipe ${team.name}. Avancement consolidé : ${progress} %.`,
+    mode === "reste" && newShares.every((w) => w === 0)
+      ? "Aucune part n’était disponible : les nouveaux contributeurs sont à 0 %. Ajustez les parts ou choisissez la répartition à parts égales."
+      : "",
+    total < 100 ? `Il reste ${Math.round((100 - total) * 100) / 100} % à répartir : ajustez les parts dans le tableau.` : "",
+    skipped.length ? `Non ajouté(s), externe(s) hors de l’équipe du projet : ${skipped.join(", ")}.` : "",
+  ];
+  return { success: notes.filter(Boolean).join(" ") };
+}
+
 export async function deleteContribution(diligenceId: string, contributionId: string) {
   const ctx = await context(diligenceId);
   if ("error" in ctx) return;
   if (!ctx.roles.responsable && !ctx.roles.lead) return;
+  if (contributionsFrozen(ctx.diligence.status.code)) return;
   const contribution = ctx.diligence.contributions.find((c) => c.id === contributionId);
   if (!contribution) return;
 
@@ -151,8 +309,8 @@ export async function updateContribution(
   if (!mine && !ctx.roles.responsable && !ctx.roles.lead) {
     return { error: "Vous ne pouvez mettre à jour que votre propre contribution." };
   }
-  if (["VALIDEE", "CLOTUREE", "ANNULEE"].includes(ctx.diligence.status.code)) {
-    return { error: "Cette diligence est clôturée : son avancement n’est plus modifiable." };
+  if (contributionsFrozen(ctx.diligence.status.code)) {
+    return { error: "La diligence est en validation ou clôturée : son avancement n’est plus modifiable." };
   }
 
   const parsed = z
@@ -212,10 +370,12 @@ export async function changeStatus(diligenceId: string, _: FormState, formData: 
     return { error: "Un motif est obligatoire pour cette décision." };
   }
 
-  if (target === "ACHEVEE_VALIDATION") {
+  // Les conditions de soumission sont revérifiées à la validation : aucune validation implicite.
+  if (target === "ACHEVEE_VALIDATION" || target === "VALIDEE") {
     const blockers = submissionBlockers(ctx.diligence);
     if (blockers.length > 0) {
-      return { error: `Soumission impossible : ${blockers.join(" ")}` };
+      const verb = target === "VALIDEE" ? "Validation" : "Soumission";
+      return { error: `${verb} impossible : ${blockers.join(" ")}` };
     }
   }
 
@@ -265,7 +425,9 @@ export async function changeStatus(diligenceId: string, _: FormState, formData: 
   if (target === "ACHEVEE_VALIDATION") {
     const validators = ctx.diligence.validatorId
       ? [ctx.diligence.validatorId]
-      : [ctx.project.leadId, ctx.project.ownerId];
+      : ctx.diligence.validatorTeam
+        ? committeeValidators(ctx.diligence.validatorTeam.members, ctx.diligence.ownerId)
+        : [ctx.project.leadId, ctx.project.ownerId];
     await notifyUsers(validators, {
       level: "ALERTE",
       category: "DILIGENCE_A_VALIDER",
@@ -444,18 +606,14 @@ export async function setValidator(diligenceId: string, _: FormState, formData: 
   if ("error" in ctx) return { error: ctx.error };
   if (!ctx.roles.lead) return { error: "Seul le chef de projet désigne le validateur." };
 
-  const validatorId = String(formData.get("validatorId") ?? "") || null;
-  if (validatorId && validatorId === ctx.diligence.ownerId) {
-    return { error: "Le validateur doit être distinct du responsable principal." };
-  }
-  if (!validatorId && needsValidator(ctx.diligence.owner?.profile)) {
+  const choice = parseValidatorChoice(formData.get("validatorId"));
+  const { validatorId, validatorTeamId } = choice;
+  const checked = await checkValidatorChoice(choice, ctx.diligence.ownerId);
+  if ("error" in checked) return { error: checked.error };
+  if (!validatorId && !validatorTeamId && needsValidator(ctx.diligence.owner?.profile)) {
     return { error: "Le responsable n’a pas qualité pour valider seul : un validateur doit être désigné." };
   }
-  const validator = validatorId
-    ? await db.user.findUnique({ where: { id: validatorId }, select: { firstName: true, lastName: true } })
-    : null;
-
-  await db.diligence.update({ where: { id: diligenceId }, data: { validatorId } });
+  await db.diligence.update({ where: { id: diligenceId }, data: { validatorId, validatorTeamId } });
   await audit({
     actor: ctx.user,
     action: "UPDATE",
@@ -463,16 +621,26 @@ export async function setValidator(diligenceId: string, _: FormState, formData: 
     entityId: diligenceId,
     entityLabel: ctx.diligence.title,
     field: "Validateur",
-    oldValue: ctx.diligence.validator ? label(ctx.diligence.validator) : "—",
-    newValue: validator ? label(validator) : "—",
+    oldValue: ctx.diligence.validator
+      ? label(ctx.diligence.validator)
+      : ctx.diligence.validatorTeam
+        ? committeeLabel(ctx.diligence.validatorTeam.name)
+        : "—",
+    newValue: checked.label ?? "—",
   });
-  if (validatorId) {
-    await notifyUsers([validatorId], {
+  const recipients = validatorTeamId
+    ? committeeValidators((await db.teamMember.findMany({ where: { teamId: validatorTeamId }, include: { user: true } })), ctx.diligence.ownerId)
+    : validatorId
+      ? [validatorId]
+      : [];
+  if (recipients.length) {
+    await notifyUsers(recipients, {
       level: "INFO",
       category: "DILIGENCE_VALIDATEUR",
       title: `Vous validez la diligence : ${ctx.diligence.title}`,
       link: `/projets/${ctx.project.id}/diligences/${diligenceId}`,
-      dedupeKey: `validateur:${diligenceId}:${validatorId}`,
+      body: validatorTeamId ? `Validation collégiale : ${checked.label}.` : undefined,
+      dedupeKey: `validateur:${diligenceId}:${validatorTeamId ?? validatorId}`,
     });
   }
   refresh(ctx.project.id, diligenceId);

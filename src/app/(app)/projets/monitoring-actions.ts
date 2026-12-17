@@ -3,12 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { checkValidatorChoice, committeeLabel, parseValidatorChoice } from "@/lib/teams";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { canEditProject } from "@/lib/auth/permissions";
 import { audit, auditChanges } from "@/lib/audit";
 import { KpiDirection, KpiFrequency, RiskKind, RiskStatus } from "@/generated/prisma/enums";
 import { RISK_STATUS_LABELS } from "@/lib/monitoring";
-import { ensureOwnerContribution, refreshDiligenceProgress } from "@/lib/diligences";
+import { DILIGENCE_STATUS, ensureOwnerContribution, refreshDiligenceProgress } from "@/lib/diligences";
 import type { FormState } from "@/components/ui";
 
 const optionalId = z
@@ -204,8 +205,6 @@ const diligenceSchema = z.object({
   validatorId: optionalId,
   issuedAt: optionalDate,
   dueDate: optionalDate,
-  closedAt: optionalDate,
-  statusId: z.string().min(1, "Statut requis."),
   priorityId: optionalId,
   comment: optionalText,
   proofUrl: optionalText,
@@ -228,7 +227,7 @@ const DILIGENCE_LABELS = {
   meeting: "Réunion d’origine",
 };
 
-const diligenceInclude = { owner: true, validator: true, status: true, priority: true, meeting: true } as const;
+const diligenceInclude = { owner: true, validator: true, validatorTeam: true, status: true, priority: true, meeting: true } as const;
 
 const diligenceView = (d: {
   title: string;
@@ -236,6 +235,7 @@ const diligenceView = (d: {
   description: string | null;
   owner: { firstName: string; lastName: string } | null;
   validator: { firstName: string; lastName: string } | null;
+  validatorTeam: { name: string } | null;
   issuedAt: Date | null;
   dueDate: Date | null;
   closedAt: Date | null;
@@ -249,7 +249,7 @@ const diligenceView = (d: {
   origin: d.origin,
   description: d.description,
   owner: d.owner ? displayName(d.owner) : null,
-  validator: d.validator ? displayName(d.validator) : null,
+  validator: d.validator ? displayName(d.validator) : d.validatorTeam ? committeeLabel(d.validatorTeam.name) : null,
   issuedAt: asDate(d.issuedAt),
   dueDate: asDate(d.dueDate),
   closedAt: asDate(d.closedAt),
@@ -268,14 +268,15 @@ export async function saveDiligence(
 ): Promise<FormState> {
   const context = await requireEditableProject(projectId);
   if ("error" in context) return { error: context.error };
-  const parsed = diligenceSchema.safeParse(Object.fromEntries(formData));
+  // Le validateur est un individu ou un comité (« comite:<id> », SF-04)
+  const choice = parseValidatorChoice(formData.get("validatorId"));
+  const parsed = diligenceSchema.safeParse({ ...Object.fromEntries(formData), validatorId: choice.validatorId ?? "" });
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
-  const data = parsed.data;
-
-  const status = await db.refItem.findUnique({ where: { id: data.statusId } });
-  const done = (status?.meta as { done?: boolean } | null)?.done === true;
-  if (done && !data.closedAt) data.closedAt = new Date();
-  if (!done) data.closedAt = null;
+  // Le statut et la date de clôture ne se saisissent pas ici : ils suivent le circuit de
+  // validation (changeStatus), seul garant des transitions et des conditions de soumission.
+  const data = { ...parsed.data, validatorTeamId: choice.validatorTeamId };
+  const checked = await checkValidatorChoice(choice, data.ownerId);
+  if ("error" in checked) return { fieldErrors: { validatorId: [checked.error] } };
 
   if (diligenceId) {
     const before = await db.diligence.findUnique({ where: { id: diligenceId }, include: diligenceInclude });
@@ -290,7 +291,12 @@ export async function saveDiligence(
     await ensureOwnerContribution(diligenceId, after.ownerId);
     await refreshDiligenceProgress(diligenceId);
   } else {
-    const created = await db.diligence.create({ data: { ...data, projectId } });
+    // Toute diligence entre dans le circuit par « À faire ».
+    const initial = await db.refItem.findUnique({
+      where: { kind_code: { kind: "DILIGENCE_STATUS", code: DILIGENCE_STATUS.A_FAIRE } },
+    });
+    if (!initial) return { error: "Statut initial « À faire » absent du référentiel." };
+    const created = await db.diligence.create({ data: { ...data, projectId, statusId: initial.id } });
     await audit({ actor: context.user, action: "CREATE", entity: "Diligence", entityId: created.id, entityLabel: created.title });
     // Le responsable principal porte 100 % tant qu'aucune contribution n'est répartie.
     await ensureOwnerContribution(created.id, created.ownerId);

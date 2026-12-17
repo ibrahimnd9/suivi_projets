@@ -10,6 +10,7 @@ import {
   hoursByDay,
   isEditable,
   recentTimesheets,
+  timesheetProjectsWhere,
   totalHours,
 } from "@/lib/timesheets";
 import {
@@ -40,9 +41,7 @@ export default async function TimesheetPage({ searchParams }: PageProps<"/temps"
 
   const [projects, workItems, activities, history] = await Promise.all([
     db.project.findMany({
-      where: {
-        OR: [{ members: { some: { userId: user.id } } }, { leadId: user.id }, { ownerId: user.id }],
-      },
+      where: timesheetProjectsWhere(user.id),
       orderBy: { name: "asc" },
       select: { id: true, code: true, name: true },
     }),

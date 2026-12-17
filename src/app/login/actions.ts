@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSession, destroySession, getCurrentUser } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
+import { accessBlockedReason } from "@/lib/auth/permissions";
 import type { FormState } from "@/components/ui";
 
 const MAX_ATTEMPTS = 5;
@@ -23,7 +24,7 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
   const { email, password, suite } = parsed.data;
   const invalid = { error: "Email ou mot de passe incorrect." };
 
-  const user = await db.user.findUnique({ where: { email } });
+  const user = await db.user.findUnique({ where: { email }, include: { organization: true } });
   if (!user || !user.active) {
     await audit({ actor: null, action: "LOGIN_FAILED", entity: "Utilisateur", entityLabel: email });
     return invalid;
@@ -43,6 +44,29 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
     });
     await audit({ actor: user, action: "LOGIN_FAILED", entity: "Utilisateur", entityId: user.id, entityLabel: email });
     return invalid;
+  }
+
+  // Fin d'accès dépassée ou organisme désactivé (comptes externes, SF-02) : message explicite,
+  // donné seulement après un mot de passe correct pour ne pas révéler l'existence du compte.
+  const blocked = accessBlockedReason(user);
+  if (blocked) {
+    await audit({
+      actor: user,
+      action: blocked === "EXPIRED" ? "ACCESS_EXPIRED" : "ACCESS_DENIED",
+      entity: "Utilisateur",
+      entityId: user.id,
+      entityLabel: email,
+      newValue:
+        blocked === "EXPIRED"
+          ? `Accès échu le ${user.accessExpiresAt!.toISOString().slice(0, 10)}`
+          : `Organisme désactivé : ${user.organization?.name ?? "aucun"}`,
+    });
+    return {
+      error:
+        blocked === "EXPIRED"
+          ? "Votre accès a pris fin. Contactez votre correspondant pour le faire prolonger."
+          : "L’accès de votre organisme est suspendu. Contactez votre correspondant.",
+    };
   }
 
   await db.user.update({

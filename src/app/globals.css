@@ -75,3 +75,14 @@ body {
     font-size: 11px;
   }
 }
+
+/* Réordonnancement du planning par glisser-déposer (SF-05) */
+.reorderable tr[data-drop="before"] > td {
+  box-shadow: inset 0 2px 0 var(--color-brand-500);
+}
+.reorderable tr[data-drop="after"] > td {
+  box-shadow: inset 0 -2px 0 var(--color-brand-500);
+}
+.reorderable tr[data-dragging] {
+  opacity: 0.4;
+}

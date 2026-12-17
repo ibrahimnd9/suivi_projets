@@ -24,8 +24,10 @@ import {
   Tags,
   Target,
   Users,
-  type LucideIcon,
-} from "lucide-react";
+  Handshake,
+  UsersRound,
+  Send,
+  type LucideIcon, KeyRound, UserCheck, FileSignature, Activity, CircleHelp, Sparkles } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; soon?: boolean; badge?: number };
 export type NavSection = { title?: string; items: NavItem[] };
@@ -42,6 +44,9 @@ const ICONS = {
   calendar: CalendarDays,
   users: Users,
   organisation: Building2,
+  partners: Handshake,
+  teams: UsersRound,
+  send: Send,
   referentiels: Tags,
   audit: ScrollText,
   fields: SlidersHorizontal,
@@ -52,6 +57,12 @@ const ICONS = {
   strategy: Compass,
   ptba: Network,
   docs: FileText,
+  rights: KeyRound,
+  review: UserCheck,
+  charter: FileSignature,
+  health: Activity,
+  help: CircleHelp,
+  ai: Sparkles,
 } satisfies Record<string, LucideIcon>;
 
 export function SidebarNav({ sections }: { sections: NavSection[] }) {

@@ -31,9 +31,62 @@ const userSchema = z.object({
   poleId: optionalId,
   managerId: optionalId,
   weeklyCapacityHours: z.coerce.number().min(0, "Valeur invalide.").max(80, "Maximum 80 h."),
+  organizationId: optionalId,
+  accessExpiresAt: z
+    .string()
+    .optional()
+    .transform((v) => (v?.trim() ? new Date(`${v.trim()}T00:00:00Z`) : null))
+    .refine((v) => v === null || !Number.isNaN(v.getTime()), "Date invalide."),
 });
 
 type UserInput = z.infer<typeof userSchema>;
+
+/**
+ * Règles des comptes externes (SF-02) : organisme actif et date de fin d'accès obligatoires ;
+ * ni direction, ni pôle, ni N+1, ni capacité de travail. Un compte interne n'a pas d'organisme.
+ */
+async function applyExternalRules(data: UserInput): Promise<FormState | null> {
+  if (data.profile !== "EXTERNE") {
+    data.organizationId = null;
+    return null;
+  }
+  const fieldErrors: Record<string, string[]> = {};
+  if (!data.organizationId) fieldErrors.organizationId = ["Organisme requis pour un utilisateur externe."];
+  else {
+    const organization = await db.organization.findUnique({ where: { id: data.organizationId } });
+    if (!organization?.active) fieldErrors.organizationId = ["Organisme introuvable ou désactivé."];
+  }
+  if (!data.accessExpiresAt) fieldErrors.accessExpiresAt = ["Date de fin d’accès requise pour un utilisateur externe."];
+  else if (data.accessExpiresAt.toISOString().slice(0, 10) < new Date().toISOString().slice(0, 10)) {
+    fieldErrors.accessExpiresAt = ["La date de fin d’accès est déjà passée."];
+  }
+  if (Object.keys(fieldErrors).length) return { fieldErrors };
+  data.directionId = null;
+  data.poleId = null;
+  data.managerId = null;
+  data.weeklyCapacityHours = 0;
+  return null;
+}
+
+/** Un compte qui devient externe ne doit plus tenir de rôle interne. */
+async function internalRolesHeld(userId: string): Promise<string[]> {
+  const [led, sponsored, reports, validations, roles, committees] = await Promise.all([
+    db.project.count({ where: { OR: [{ leadId: userId }, { ownerId: userId }] } }),
+    db.project.count({ where: { sponsorId: userId } }),
+    db.user.count({ where: { managerId: userId, active: true } }),
+    db.diligence.count({ where: { validatorId: userId } }),
+    db.projectMember.count({ where: { userId, role: { in: ["CHEF_DE_PROJET", "RESPONSABLE"] } } }),
+    db.team.count({ where: { OR: [{ leaderId: userId }, { kind: "COMITE", members: { some: { userId } } }] } }),
+  ]);
+  const held: string[] = [];
+  if (led) held.push(`responsable ou chef de ${led} projet(s)`);
+  if (sponsored) held.push(`commanditaire de ${sponsored} projet(s)`);
+  if (reports) held.push(`N+1 de ${reports} collaborateur(s)`);
+  if (validations) held.push(`validateur de ${validations} diligence(s)`);
+  if (roles) held.push(`chef de projet ou responsable dans ${roles} équipe(s)`);
+  if (committees) held.push(`membre d’un comité ou animateur d’une équipe (${committees})`);
+  return held;
+}
 
 async function validateRelations(data: UserInput, userId?: string): Promise<FormState | null> {
   if (data.poleId) {
@@ -68,6 +121,8 @@ export async function createUser(_: FormState, formData: FormData): Promise<Form
   if (await db.user.findUnique({ where: { email: data.email } })) {
     return { fieldErrors: { email: ["Un utilisateur existe déjà avec cet email."] } };
   }
+  const externalError = await applyExternalRules(data);
+  if (externalError) return externalError;
   const relationError = await validateRelations(data);
   if (relationError) return relationError;
 
@@ -81,7 +136,10 @@ export async function createUser(_: FormState, formData: FormData): Promise<Form
     entity: "Utilisateur",
     entityId: user.id,
     entityLabel: `${displayName(user)} (${user.email})`,
-    newValue: PROFILE_LABELS[user.profile],
+    newValue:
+      user.profile === "EXTERNE"
+        ? `${PROFILE_LABELS[user.profile]} — accès jusqu’au ${user.accessExpiresAt!.toISOString().slice(0, 10)}`
+        : PROFILE_LABELS[user.profile],
   });
   revalidatePath("/admin/utilisateurs");
   return {
@@ -98,9 +156,17 @@ export async function updateUser(userId: string, _: FormState, formData: FormDat
 
   const before = await db.user.findUnique({
     where: { id: userId },
-    include: { direction: true, pole: true, manager: true },
+    include: { direction: true, pole: true, manager: true, organization: true },
   });
   if (!before) return { error: "Utilisateur introuvable." };
+  const externalError = await applyExternalRules(data);
+  if (externalError) return externalError;
+  if (data.profile === "EXTERNE" && before.profile !== "EXTERNE") {
+    const held = await internalRolesHeld(userId);
+    if (held.length) {
+      return { fieldErrors: { profile: [`Ce compte ne peut pas devenir externe : il est encore ${held.join(", ")}.`] } };
+    }
+  }
   if (userId === actor.id && data.profile !== "ADMIN") {
     return { fieldErrors: { profile: ["Vous ne pouvez pas retirer votre propre profil administrateur."] } };
   }
@@ -114,8 +180,14 @@ export async function updateUser(userId: string, _: FormState, formData: FormDat
   const after = await db.user.update({
     where: { id: userId },
     data,
-    include: { direction: true, pole: true, manager: true },
+    include: { direction: true, pole: true, manager: true, organization: true },
   });
+  // Changement de profil : les droits changent, les sessions ouvertes sont fermées.
+  if (before.profile !== after.profile) await db.session.deleteMany({ where: { userId } });
+  // Devenu externe : les alertes non lues des espaces internes (fiches de temps) n'ont plus d'objet.
+  if (after.profile === "EXTERNE" && before.profile !== "EXTERNE") {
+    await db.notification.deleteMany({ where: { userId, readAt: null, category: { startsWith: "TEMPS" } } });
+  }
 
   const view = (u: NonNullable<typeof before>) => ({
     firstName: u.firstName,
@@ -128,6 +200,8 @@ export async function updateUser(userId: string, _: FormState, formData: FormDat
     pole: u.pole?.name,
     manager: u.manager ? displayName(u.manager) : null,
     weeklyCapacityHours: u.weeklyCapacityHours.toString(),
+    organization: u.organization?.name,
+    accessExpiresAt: u.accessExpiresAt ? u.accessExpiresAt.toISOString().slice(0, 10) : null,
   });
   const count = await auditChanges(
     { actor, entity: "Utilisateur", entityId: userId, entityLabel: `${displayName(after)} (${after.email})` },
@@ -144,6 +218,8 @@ export async function updateUser(userId: string, _: FormState, formData: FormDat
       pole: "Pôle",
       manager: "Supérieur hiérarchique (N+1)",
       weeklyCapacityHours: "Capacité hebdomadaire (h)",
+      organization: "Organisme",
+      accessExpiresAt: "Fin d’accès",
     },
   );
   revalidatePath("/admin/utilisateurs");

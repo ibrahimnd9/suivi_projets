@@ -2,6 +2,8 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Profile } from "@/generated/prisma/enums";
+import { committeeValidators } from "@/lib/teams";
+import { DELIVERABLE_STATUS_LABELS } from "@/lib/deliverable-labels";
 
 /**
  * Circuit de référence du cahier v2.1 :
@@ -63,18 +65,35 @@ export const TRANSITIONS: Record<DiligenceStatusCode, Transition[]> = {
   ANNULEE: [{ to: "A_FAIRE", label: "Réactiver", by: ["chef"], reason: "obligatoire" }],
 };
 
+/**
+ * Statuts dans lesquels contributions, pondérations et avancements sont figés : pendant
+ * l'examen du validateur, puis une fois la diligence validée, clôturée ou annulée.
+ * Une modification passe par un retour « À corriger » ou une réouverture motivée.
+ */
+const FROZEN_STATUSES: string[] = [
+  DILIGENCE_STATUS.ACHEVEE_VALIDATION,
+  DILIGENCE_STATUS.VALIDEE,
+  DILIGENCE_STATUS.CLOTUREE,
+  DILIGENCE_STATUS.ANNULEE,
+];
+
+export const contributionsFrozen = (statusCode: string) => FROZEN_STATUSES.includes(statusCode);
+
 export const diligenceInclude = {
   owner: true,
   validator: true,
+  validatorTeam: { include: { members: { include: { user: true } } } },
   status: true,
   priority: true,
   meeting: true,
+  incident: { select: { id: true, code: true, title: true } },
   contributions: { include: { user: true }, orderBy: { createdAt: "asc" } },
   deadlineRequests: {
     include: { requestedBy: true, decidedBy: true },
     orderBy: { createdAt: "desc" },
   },
   documents: { include: { uploadedBy: true }, orderBy: { createdAt: "desc" } },
+  requiredDeliverables: { select: { id: true, name: true, status: true }, orderBy: { name: "asc" } },
 } satisfies Prisma.DiligenceInclude;
 
 export type DiligenceDetail = Prisma.DiligenceGetPayload<{ include: typeof diligenceInclude }>;
@@ -93,10 +112,10 @@ export function isProjectLead(user: Viewer, project: ProjectContext) {
 
 /**
  * Un responsable de rang suffisant finalise sa diligence sans validateur distinct
- * (cahier v2.1, SF-06 bis). Un utilisateur ordinaire a besoin d'un validateur désigné.
+ * (cahier v2.1, SF-06 bis). Un utilisateur ordinaire ou externe a besoin d'un validateur désigné.
  */
 export function needsValidator(ownerProfile: Profile | null | undefined) {
-  return ownerProfile === "UTILISATEUR" || ownerProfile === undefined || ownerProfile === null;
+  return ownerProfile !== "ADMIN" && ownerProfile !== "DIRECTION" && ownerProfile !== "MANAGER";
 }
 
 /** Rôles de l'utilisateur sur la diligence, qui déterminent les actions possibles. */
@@ -104,10 +123,14 @@ export function diligenceRoles(user: Viewer, diligence: DiligenceDetail, project
   const lead = isProjectLead(user, project);
   const responsable = diligence.ownerId === user.id;
   const contributeur = diligence.contributions.some((c) => c.userId === user.id);
-  // Sans validateur désigné, le responsable qualifié valide lui-même ; à défaut, le chef de projet.
+  // Validateur désigné, ou tout membre habilité du comité valideur (SF-04). Sans désignation,
+  // le responsable qualifié valide lui-même ; à défaut, le chef de projet.
   const validateur = diligence.validatorId
     ? diligence.validatorId === user.id || user.profile === "ADMIN"
-    : (responsable && !needsValidator(diligence.owner?.profile)) || lead;
+    : diligence.validatorTeam
+      ? (diligence.validatorTeam.active && committeeValidators(diligence.validatorTeam.members, diligence.ownerId).includes(user.id)) ||
+        user.profile === "ADMIN"
+      : (responsable && !needsValidator(diligence.owner?.profile)) || lead;
   return { lead, responsable, contributeur, validateur };
 }
 
@@ -163,7 +186,18 @@ export function submissionBlockers(diligence: DiligenceDetail): string[] {
   if (consolidatedProgress(diligence.contributions) < 100) {
     blockers.push("L’avancement consolidé n’atteint pas 100 %.");
   }
-  if (needsValidator(diligence.owner?.profile) && !diligence.validatorId) {
+  // Livrables attendus (SF-06, SF-07) : chacun doit être validé, ou annulé, avant la soumission.
+  for (const deliverable of diligence.requiredDeliverables) {
+    if (deliverable.status !== "VALIDE" && deliverable.status !== "ANNULE") {
+      blockers.push(`Livrable « ${deliverable.name} » non validé (${DELIVERABLE_STATUS_LABELS[deliverable.status].toLowerCase()}).`);
+    }
+  }
+  if (diligence.validatorTeam) {
+    if (!diligence.validatorTeam.active) blockers.push(`Le comité valideur « ${diligence.validatorTeam.name} » est désactivé.`);
+    else if (committeeValidators(diligence.validatorTeam.members, diligence.ownerId).length === 0) {
+      blockers.push(`Le comité « ${diligence.validatorTeam.name} » ne compte aucun membre habilité à valider.`);
+    }
+  } else if (needsValidator(diligence.owner?.profile) && !diligence.validatorId) {
     blockers.push("Aucun validateur n’est désigné pour cette diligence.");
   }
   return blockers;
