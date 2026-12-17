@@ -7,7 +7,7 @@ Les étapes techniques renvoient au [guide d'exploitation](EXPLOITATION.md).
 
 | Élément | Usage | État |
 |---|---|---|
-| Serveur et accès administrateur, Docker installé | Hébergement | À confirmer |
+| Serveur et accès administrateur, Docker installé, accès sortants pour la construction (§ 2 du guide) | Hébergement ; `scripts/verifier-serveur.sh` doit répondre « prêt » | À confirmer |
 | Nom de domaine et certificat HTTPS, configuration du proxy | Accès sécurisé (§ 5 du guide) | À fournir |
 | Paramètres SMTP : serveur, port, compte d'envoi, adresse d'expédition | Courriels d'alerte (SF-03) | À fournir |
 | Adresse publique (`APP_URL`) | Liens des courriels et de Teams | À fournir |
