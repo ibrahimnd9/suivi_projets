@@ -80,6 +80,33 @@ const REFERENTIELS: Record<RefKind, Item[]> = {
     ["CRITIQUE", "Critique", "#ef4444", { weight: 4 }],
   ],
   STRATEGIC_AXIS: [],
+  PTBA_BUDGET_NATURE: [
+    ["RH", "Ressources humaines"],
+    ["PRESTATIONS", "Prestations"],
+    ["INVESTISSEMENTS", "Investissements"],
+    ["FONCTIONNEMENT", "Fonctionnement"],
+  ],
+  PTBA_DELIVERABLE_TYPE: [
+    ["RAPPORT", "Rapport"],
+    ["NOTE", "Note ou note de service"],
+    ["CONVENTION", "Convention ou contrat"],
+    ["PV", "Procès-verbal"],
+    ["DECISION", "Décision ou résolution"],
+    ["PROCEDURE", "Procédure, manuel ou politique"],
+    ["PLAN", "Plan ou planning"],
+    ["APPLICATION", "Application ou solution livrée"],
+    ["AUTRE", "Autre"],
+  ],
+  // Catégories du cahier des spécifications PTBA (§ 6.10)
+  PTBA_PREREQUISITE_CATEGORY: [
+    ["DECISION", "Décision"],
+    ["BUDGET", "Budget"],
+    ["RH", "Ressource humaine"],
+    ["TECHNIQUE", "Disponibilité technique"],
+    ["CONTRACTUALISATION", "Contractualisation"],
+    ["PARTENAIRE", "Partenaire externe"],
+    ["AUTRE", "Autre"],
+  ],
   FUNDING_SOURCE: [
     ["FONDS_PROPRES", "Fonds propres"],
     ["PARTENAIRE", "Financement partenaire"],
@@ -269,6 +296,7 @@ async function main() {
     console.log(`Compte administrateur déjà présent : ${email}`);
   }
   await chargerPtbaOfficiel();
+  await reprisePtbaDetails();
 
   console.log("Initialisation terminée.");
 }
@@ -555,9 +583,10 @@ async function renumberWholeYear(tx: Parameters<Parameters<typeof db.$transactio
  *   projets) est conservée.
  * - Les trimestres du document donnent la période (début du premier, fin du dernier). La
  *   direction pilote est retrouvée quand le responsable du document correspond au code ou au
- *   nom d'une direction ; livrables, responsables et préalables du document sont recopiés dans
- *   la description en attendant les champs dédiés (lot P2). Le responsable principal reste à
- *   désigner : la revue de l'assistant le signale.
+ *   nom d'une direction. Les livrables du document deviennent des livrables (obligatoires,
+ *   échéance = fin de l'activité) et ses préalables des préalables à catégoriser ; les unités
+ *   responsables sont notées dans la description. Le responsable principal reste à désigner :
+ *   la revue de l'assistant le signale.
  * - Les axes repris automatiquement de l'ancien plan stratégique qui restent vides, et le
  *   résultat « À classer » s'il est vide, sont retirés ; les autres sont placés après la
  *   structure officielle.
@@ -637,13 +666,13 @@ async function chargerPtbaOfficiel() {
               const startDate = new Date(Date.UTC(data.year, (first - 1) * 3, 1));
               const endDate = new Date(Date.UTC(data.year, last * 3, 0));
               const quarters = { q1: first <= 1 && last >= 1, q2: first <= 2 && last >= 2, q3: first <= 3 && last >= 3, q4: first <= 4 && last >= 4 };
-              const description = [
-                act.livrables.length ? `Livrables : ${act.livrables.join(" ; ")}` : null,
-                act.responsables.length ? `Responsable(s) selon le PTBA : ${act.responsables.join(", ")}` : null,
-                act.prealables ? `Préalables : ${act.prealables}` : null,
-              ]
-                .filter(Boolean)
-                .join("\n");
+              const description = act.responsables.length ? `Responsable(s) selon le PTBA : ${act.responsables.join(", ")}` : null;
+              const details = {
+                deliverables: {
+                  create: act.livrables.map((title, di) => ({ title, rank: di + 1, mandatory: true, plannedDate: endDate })),
+                },
+                prerequisites: act.prealables ? { create: [{ description: act.prealables, rank: 1 }] } : undefined,
+              };
               const legacyCode = act.docCode !== expected ? act.docCode : null;
               const twin = byName.get(normalize(act.name));
               if (twin) {
@@ -657,6 +686,10 @@ async function chargerPtbaOfficiel() {
                     ...(!twin.startDate || !twin.endDate ? { startDate, endDate, ...quarters } : {}),
                     ...(twin.directionId ? {} : { directionId: findDirection(act.responsables) }),
                     ...(twin.description ? {} : { description }),
+                    ...((await tx.ptbaDeliverable.count({ where: { activityId: twin.id } })) === 0 &&
+                    (await tx.ptbaPrerequisite.count({ where: { activityId: twin.id } })) === 0
+                      ? details
+                      : {}),
                     ...(indicator ? { indicators: { connectOrCreate: { where: { activityId_indicatorId: { activityId: twin.id, indicatorId: indicator.id } }, create: { indicatorId: indicator.id } } } } : {}),
                   },
                 });
@@ -687,6 +720,7 @@ async function chargerPtbaOfficiel() {
                     startDate,
                     endDate,
                     ...quarters,
+                    ...details,
                     ...(indicator ? { indicators: { create: { indicatorId: indicator.id } } } : {}),
                   },
                 });
@@ -747,6 +781,55 @@ async function chargerPtbaOfficiel() {
   );
   console.log(`PTBA ${data.year} officiel : ${report.summary}.`);
   for (const m of report.matched) console.log(`  rattachée : ${m.name}`);
+}
+
+/**
+ * Reprise P2 : un premier chargement du PTBA 2026 (avant le lot P2) avait recopié livrables et
+ * préalables du document dans la description des activités. Ils deviennent de vrais livrables
+ * (obligatoires, à produire, échéance = fin de l'activité) et préalables (à catégoriser, non
+ * bloquants : à qualifier). Seules les activités de la structure officielle sont concernées ; les
+ * lignes converties sont retirées de la description, la reprise ne se rejoue donc pas.
+ */
+async function reprisePtbaDetails() {
+  const activities = await db.ptbaActivity.findMany({
+    where: {
+      ptbaResult: { objective: { axis: { reference: { not: null } } } },
+      OR: [{ description: { contains: "Livrables : " } }, { description: { contains: "Préalables : " } }],
+    },
+    select: { id: true, code: true, name: true, description: true, endDate: true, _count: { select: { deliverables: true, prerequisites: true } } },
+  });
+  let converted = 0;
+  for (const activity of activities) {
+    const lines = (activity.description ?? "").split("\n");
+    const deliverables = lines.find((l) => l.startsWith("Livrables : "))?.slice("Livrables : ".length);
+    const prerequisite = lines.find((l) => l.startsWith("Préalables : "))?.slice("Préalables : ".length);
+    const rest = lines.filter((l) => !l.startsWith("Livrables : ") && !l.startsWith("Préalables : ")).join("\n").trim();
+    await db.$transaction(async (tx) => {
+      if (deliverables && activity._count.deliverables === 0) {
+        const titles = deliverables.split(" ; ").map((t) => t.trim()).filter(Boolean);
+        await tx.ptbaDeliverable.createMany({
+          data: titles.map((title, i) => ({ activityId: activity.id, title, rank: i + 1, mandatory: true, plannedDate: activity.endDate })),
+        });
+      }
+      if (prerequisite && activity._count.prerequisites === 0) {
+        await tx.ptbaPrerequisite.create({ data: { activityId: activity.id, description: prerequisite, rank: 1 } });
+      }
+      await tx.ptbaActivity.update({ where: { id: activity.id }, data: { description: rest || null } });
+      await tx.auditLog.create({
+        data: {
+          userName: "Reprise automatique",
+          action: "UPDATE",
+          entity: "Activité PTBA",
+          entityId: activity.id,
+          entityLabel: `${activity.code} — ${activity.name}`,
+          field: "Livrables et préalables (reprise du lot P2)",
+          newValue: "Convertis depuis la description",
+        },
+      });
+    });
+    converted += 1;
+  }
+  if (converted > 0) console.log(`PTBA : livrables et préalables repris pour ${converted} activité(s).`);
 }
 
 main()

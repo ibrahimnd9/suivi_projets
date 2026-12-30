@@ -209,6 +209,8 @@ export const GUIDES: Guide[] = [
           "L’onglet « Assistant de construction » guide la saisie en 9 étapes ; « Arborescence » permet d’ajouter, réordonner, désactiver ou supprimer un élément.",
           "Une activité est obligatoirement rattachée à un résultat attendu, avec une direction pilote, un responsable principal et une période incluse dans l’exercice ; les trimestres en sont déduits.",
           "Une fois l’exercice soumis au CA, les codes sont figés. « Dupliquer la structure » prépare l’exercice suivant à partir de l’exercice en cours.",
+          "Sur la fiche d’une activité : rôles datés (principal, secondaire, superviseur, validateur, participants) avec historique des remplacements ; livrables avec preuve (fichier ou lien) soumise puis validée par un tiers ; préalables catégorisés, dont les bloquants non levés signalent un risque ; budget par nature, avec ventilation trimestrielle facultative et source des montants.",
+          "Le responsable principal ou secondaire d’une activité gère ses livrables et préalables même sans droit « Gérer le PTBA ». Quand un compte est désactivé, ses engagements PTBA restent et se réaffectent depuis le bandeau du tableau (« Réaffecter »).",
           "Le PTBA suit son circuit : préparation, validation DGA, validation DG, soumission au CA, exécution, clôture. Chaque activité consolide ses dépenses directes et la part des projets qui lui sont rattachés.",
         ],
       },
@@ -323,6 +325,18 @@ export function contextHelpHref(pathname: string, external: boolean) {
 
 /** Nouveautés, de la plus récente à la plus ancienne. */
 export const RELEASE_NOTES: { date: string; title: string; audience: GuideAudience | "tous"; items: string[] }[] = [
+  {
+    date: "2026-12-30",
+    title: "PTBA : rôles, livrables, préalables et budget des activités",
+    audience: "interne",
+    items: [
+      "Rôles sur chaque activité (responsable principal et secondaire, superviseur, validateur, participants), datés, avec l’historique des remplacements.",
+      "Livrables : preuve à déposer (fichier ou lien), soumission puis validation ou demande de correction par le validateur désigné.",
+      "Préalables catégorisés (décision, budget, ressource humaine…) ; un préalable bloquant non levé signale un risque.",
+      "Budget prévu par nature administrable, ventilation trimestrielle facultative, source et date des montants ; taux « non calculable » quand rien n’est prévu.",
+      "Les livrables et préalables du PTBA 2026 sont repris en fiches ; les engagements d’un compte désactivé se réaffectent sans perte d’historique.",
+    ],
+  },
   {
     date: "2026-12-30",
     title: "PTBA : structure hiérarchique et assistant de construction",

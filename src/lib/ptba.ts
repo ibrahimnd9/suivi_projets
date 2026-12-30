@@ -16,7 +16,9 @@ export const activityInclude = {
   priority: true,
   ptbaResult: { include: { objective: { include: { axis: true } } } },
   indicators: { include: { indicator: true }, orderBy: { indicator: { code: "asc" } } },
-  participants: { include: { user: true } },
+  roles: { where: { endDate: null }, include: { user: true }, orderBy: { startDate: "asc" } },
+  budgetLines: { include: { nature: true }, orderBy: { nature: { sortOrder: "asc" } } },
+  prerequisites: { select: { blocking: true, status: true, expectedDate: true } },
   projectLinks: {
     include: {
       project: {
@@ -32,14 +34,9 @@ export const activityInclude = {
 
 export type ActivityRow = Prisma.PtbaActivityGetPayload<{ include: typeof activityInclude }>;
 
-/** Budget prévu d'une activité : somme des quatre natures. */
-export function plannedBudget(activity: {
-  budgetHr: { toString(): string };
-  budgetServices: { toString(): string };
-  budgetInvestment: { toString(): string };
-  budgetOperating: { toString(): string };
-}) {
-  return num(activity.budgetHr) + num(activity.budgetServices) + num(activity.budgetInvestment) + num(activity.budgetOperating);
+/** Budget prévu d'une activité : somme de ses lignes par nature (lot P2). */
+export function plannedBudget(activity: { budgetLines: { planned: { toString(): string } }[] }) {
+  return activity.budgetLines.reduce((sum, line) => sum + num(line.planned), 0);
 }
 
 type Amount = { toString(): string };
@@ -77,7 +74,8 @@ export type ActivityBudget = {
   committed: number;
   paid: number;
   balance: number;
-  executionRate: number;
+  /** Consommé ÷ prévu ; null si le prévu est nul : « non calculable » (§ 8.2). */
+  executionRate: number | null;
   variance: number;
 };
 
@@ -108,7 +106,7 @@ export function activityBudget(
     committed,
     paid,
     balance: planned - committed - paid,
-    executionRate: planned > 0 ? (paid / planned) * 100 : 0,
+    executionRate: planned > 0 ? (paid / planned) * 100 : null,
     variance: planned - paid,
   };
 }
@@ -184,7 +182,8 @@ export type PtbaTotals = {
   budgetPlanned: number;
   budgetPaid: number;
   budgetCommitted: number;
-  budgetRate: number;
+  /** null si rien n'est prévu : « non calculable » */
+  budgetRate: number | null;
 };
 
 /** Indicateurs consolidés d'un ensemble d'activités. */
@@ -208,9 +207,25 @@ export function ptbaTotals(activities: ActivityRow[], now = new Date()): PtbaTot
     budgetPlanned,
     budgetPaid,
     budgetCommitted,
-    budgetRate: budgetPlanned > 0 ? (budgetPaid / budgetPlanned) * 100 : 0,
+    budgetRate: budgetPlanned > 0 ? (budgetPaid / budgetPlanned) * 100 : null,
   };
 }
+
+/** Préalable bloquant non levé dont l'échéance est passée ou dont l'activité démarre sous 15 jours. */
+export function prerequisiteAtRisk(
+  prerequisite: { blocking: boolean; status: string; expectedDate: Date | null },
+  activity: { startDate: Date | null },
+  now = new Date(),
+) {
+  if (!prerequisite.blocking || prerequisite.status === "LEVE" || prerequisite.status === "ABANDONNE") return false;
+  const soon = new Date(now.getTime() + 15 * 86_400_000);
+  return (!!prerequisite.expectedDate && prerequisite.expectedDate < now) || (!!activity.startDate && activity.startDate <= soon);
+}
+
+export const activityAtRisk = (
+  activity: { startDate: Date | null; prerequisites: { blocking: boolean; status: string; expectedDate: Date | null }[] },
+  now = new Date(),
+) => activity.prerequisites.some((p) => prerequisiteAtRisk(p, activity, now));
 
 /** Exercice PTBA à afficher par défaut : celui en exécution, sinon le plus récent. */
 export async function defaultPtbaYear() {

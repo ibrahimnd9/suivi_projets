@@ -8,6 +8,7 @@ import { requirePermission, displayName } from "@/lib/auth/session";
 import { audit, auditChanges } from "@/lib/audit";
 import { refreshActivityProgress } from "@/lib/ptba";
 import { codesFrozen, nextRank, renumberYear } from "@/lib/ptba-structure";
+import { assignSingleRole, today } from "@/lib/ptba-execution";
 import { quarterLabels, quartersFromDates } from "@/lib/ptba-periods";
 import { PTBA_ACTIVITY_STATUS_LABELS, PTBA_YEAR_STATUS_LABELS } from "@/lib/strategy-labels";
 import { PtbaActivityStatus, PtbaYearStatus } from "@/generated/prisma/enums";
@@ -21,12 +22,6 @@ const optionalText = z
   .string()
   .optional()
   .transform((v) => (v?.trim() ? v.trim() : null));
-const amount = (message: string) =>
-  z
-    .string()
-    .optional()
-    .transform((v) => (v?.trim() ? Number(v.replace(/\s/g, "").replace(",", ".")) : 0))
-    .refine((v) => Number.isFinite(v) && v >= 0, message);
 
 const asDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -136,13 +131,6 @@ const activitySchema = z
       .transform((v) => (v?.trim() ? Number(v.replace(",", ".")) : null))
       .refine((v) => v === null || (Number.isFinite(v) && v >= 0 && v <= 100), "Avancement invalide (0 à 100)."),
     progressComment: optionalText,
-    budgetHr: amount("Budget RH invalide."),
-    budgetServices: amount("Budget prestations invalide."),
-    budgetInvestment: amount("Budget investissements invalide."),
-    budgetOperating: amount("Budget fonctionnement invalide."),
-    committed: amount("Montant engagé invalide."),
-    paid: amount("Montant payé invalide."),
-    participants: z.string().optional(),
     indicators: z.string().optional(),
   })
   .refine((d) => d.endDate >= d.startDate, {
@@ -165,12 +153,6 @@ const ACTIVITY_LABELS = {
   progressManual: "Avancement forcé (%)",
   progressComment: "Justification de l’avancement",
   quarters: "Trimestres",
-  budgetHr: "Budget ressources humaines",
-  budgetServices: "Budget prestations",
-  budgetInvestment: "Budget investissements",
-  budgetOperating: "Budget fonctionnement",
-  committed: "Montant engagé hors projets",
-  paid: "Montant payé hors projets",
 };
 
 const activityInclude = {
@@ -199,12 +181,6 @@ type ActivityView = {
   q2: boolean;
   q3: boolean;
   q4: boolean;
-  budgetHr: { toString(): string };
-  budgetServices: { toString(): string };
-  budgetInvestment: { toString(): string };
-  budgetOperating: { toString(): string };
-  committed: { toString(): string };
-  paid: { toString(): string };
 };
 
 const activityView = (a: ActivityView) => ({
@@ -222,12 +198,6 @@ const activityView = (a: ActivityView) => ({
   progressManual: a.progressManual === null ? null : String(a.progressManual),
   progressComment: a.progressComment,
   quarters: quarterLabels(a).join(", ") || "—",
-  budgetHr: String(a.budgetHr),
-  budgetServices: String(a.budgetServices),
-  budgetInvestment: String(a.budgetInvestment),
-  budgetOperating: String(a.budgetOperating),
-  committed: String(a.committed),
-  paid: String(a.paid),
 });
 
 const splitIds = (raw: string | undefined) => (raw ?? "").split(",").map((v) => v.trim()).filter(Boolean);
@@ -240,7 +210,7 @@ export async function saveActivity(
   const user = await requirePermission("ptba.manage");
   const parsed = activitySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
-  const { participants, indicators, resultId, ...data } = parsed.data;
+  const { indicators, resultId, ownerId, ...data } = parsed.data;
 
   const year = await db.ptbaYear.findUnique({ where: { id: data.yearId } });
   if (!year) return { error: "Exercice introuvable." };
@@ -281,7 +251,6 @@ export async function saveActivity(
     return { fieldErrors: { progressComment: ["Justifiez l’avancement saisi manuellement."] } };
   }
 
-  const participantIds = splitIds(participants);
   const allowedIndicators = new Set(result.indicators.map((i) => i.id));
   const indicatorIds = splitIds(indicators).filter((id) => allowedIndicators.has(id));
 
@@ -299,14 +268,8 @@ export async function saveActivity(
       await tx.ptbaActivity.update({ where: { id }, data: fields });
     }
 
-    await tx.ptbaParticipant.deleteMany({ where: { activityId: id, userId: { notIn: participantIds } } });
-    for (const userId of participantIds) {
-      await tx.ptbaParticipant.upsert({
-        where: { activityId_userId: { activityId: id, userId } },
-        update: {},
-        create: { activityId: id, userId },
-      });
-    }
+    // Responsable principal : un changement clôt le rôle du titulaire précédent (historique conservé).
+    await assignSingleRole(tx, { activityId: id, role: "PRINCIPAL", userId: ownerId, startDate: today(), reason: "Remplacement", actorId: user.id });
     await tx.ptbaActivityIndicator.deleteMany({ where: { activityId: id } });
     if (indicatorIds.length > 0) {
       await tx.ptbaActivityIndicator.createMany({ data: indicatorIds.map((indicatorId) => ({ activityId: id!, indicatorId })) });

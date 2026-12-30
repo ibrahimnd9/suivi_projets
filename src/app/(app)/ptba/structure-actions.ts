@@ -418,7 +418,13 @@ export async function duplicatePtbaYear(sourceId: string, _: FormState, formData
               indicators: { orderBy: [{ rank: "asc" }, { createdAt: "asc" }] },
               activities: {
                 orderBy: [{ rank: "asc" }, { createdAt: "asc" }],
-                include: { participants: true, indicators: true },
+                include: {
+                  indicators: true,
+                  roles: { where: { endDate: null } },
+                  budgetLines: true,
+                  deliverables: { orderBy: { rank: "asc" } },
+                  prerequisites: { orderBy: { rank: "asc" } },
+                },
               },
             },
           },
@@ -480,11 +486,31 @@ export async function duplicatePtbaYear(sourceId: string, _: FormState, formData
                   startDate: shiftYears(act.startDate, delta),
                   endDate: shiftYears(act.endDate, delta),
                   q1: act.q1, q2: act.q2, q3: act.q3, q4: act.q4,
-                  budgetHr: act.budgetHr,
-                  budgetServices: act.budgetServices,
-                  budgetInvestment: act.budgetInvestment,
-                  budgetOperating: act.budgetOperating,
-                  participants: { create: act.participants.map((p) => ({ userId: p.userId })) },
+                  budgetLines: {
+                    create: act.budgetLines.map((l) => ({
+                      natureId: l.natureId, planned: l.planned, q1: l.q1, q2: l.q2, q3: l.q3, q4: l.q4,
+                      source: `Repris de ${source.label}`,
+                    })),
+                  },
+                  // Rôles en cours repris, à la date de début du nouvel exercice
+                  roles: {
+                    create: act.roles.map((r) => ({
+                      userId: r.userId, role: r.role, startDate: year.startDate ?? new Date(Date.UTC(targetYear, 0, 1)), assignedById: user.id,
+                    })),
+                  },
+                  // Livrables et préalables repris comme points de départ : statuts, preuves et dates réelles remis à zéro
+                  deliverables: {
+                    create: act.deliverables.map((d) => ({
+                      rank: d.rank, title: d.title, description: d.description, typeId: d.typeId, mandatory: d.mandatory,
+                      plannedDate: shiftYears(d.plannedDate, delta), producerId: d.producerId, validatorId: d.validatorId,
+                    })),
+                  },
+                  prerequisites: {
+                    create: act.prerequisites.map((p) => ({
+                      rank: p.rank, description: p.description, categoryId: p.categoryId, blocking: p.blocking,
+                      ownerId: p.ownerId, expectedDate: shiftYears(p.expectedDate, delta),
+                    })),
+                  },
                   indicators: {
                     create: act.indicators
                       .filter((link) => indicatorMap.has(link.indicatorId))

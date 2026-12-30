@@ -233,7 +233,7 @@ async function dataset(jeu: string, user: Viewer, params: URLSearchParams) {
             PTBA_ACTIVITY_STATUS_LABELS[a.status], decimal(Math.round(computeActivityProgress(a).value * 100) / 100),
             decimal(b.planned), decimal(b.directCommitted), decimal(b.directPaid), decimal(round2(b.projectsBudget)),
             decimal(round2(b.projectsCommitted)), decimal(round2(b.projectsSpent)), decimal(round2(b.committed)),
-            decimal(round2(b.paid)), decimal(round2(b.balance)), decimal(Math.round(b.executionRate * 10) / 10),
+            decimal(round2(b.paid)), decimal(round2(b.balance)), b.executionRate === null ? "Non calculable" : decimal(Math.round(b.executionRate * 10) / 10),
             a.projectLinks.map((l) => `${l.project.code} (${Number(l.contribution)} %)`).join(", "),
           ];
         }),
