@@ -4,16 +4,21 @@ import { useState } from "react";
 import { FieldError, FormMessage, type FormState } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { useFormAction } from "@/components/use-form-action";
-import { PTBA_ACTIVITY_STATUS_LABELS, QUARTERS } from "@/lib/strategy-labels";
+import { PTBA_ACTIVITY_STATUS_LABELS } from "@/lib/strategy-labels";
+import { quarterLabels, quartersFromDates } from "@/lib/ptba-periods";
 import type { PtbaActivityStatus } from "@/generated/prisma/enums";
 
 type Option = { id: string; label: string };
 
+export type ResultOption = { id: string; code: string; label: string; group: string; indicators: Option[] };
+
 export type ActivityValues = {
   code: string;
+  legacyCode: string | null;
   name: string;
   description: string | null;
   resultId: string | null;
+  indicatorIds: string[];
   ownerId: string | null;
   directionId: string | null;
   startDate: string | null;
@@ -22,17 +27,12 @@ export type ActivityValues = {
   status: PtbaActivityStatus;
   progressManual: string | null;
   progressComment: string | null;
-  q1: boolean;
-  q2: boolean;
-  q3: boolean;
-  q4: boolean;
   budgetHr: string;
   budgetServices: string;
   budgetInvestment: string;
   budgetOperating: string;
   committed: string;
   paid: string;
-  sortOrder: number;
   participants: string[];
 };
 
@@ -41,7 +41,10 @@ const money = (value: string) => Number(value.replace(/\s/g, "").replace(",", ".
 export function ActivityForm({
   action,
   yearId,
+  year,
+  bounds,
   values,
+  defaultResultId,
   results,
   people,
   directions,
@@ -51,8 +54,12 @@ export function ActivityForm({
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   yearId: string;
+  /** Année de l'exercice : les trimestres sont calculés sur cette année civile. */
+  year: number;
+  bounds: { start: string; end: string };
   values?: ActivityValues;
-  results: Option[];
+  defaultResultId?: string;
+  results: ResultOption[];
   people: Option[];
   directions: Option[];
   priorities: Option[];
@@ -61,6 +68,12 @@ export function ActivityForm({
 }) {
   const { state, action: formAction, onSubmit, pending } = useFormAction(action);
   const [participants, setParticipants] = useState<string[]>(values?.participants ?? []);
+  const [resultId, setResultId] = useState(values?.resultId ?? defaultResultId ?? "");
+  const [indicatorIds, setIndicatorIds] = useState<string[]>(values?.indicatorIds ?? []);
+  const [dates, setDates] = useState({ start: values?.startDate ?? "", end: values?.endDate ?? "" });
+  const quarters = quarterLabels(quartersFromDates(dates.start, dates.end, year));
+  const result = results.find((r) => r.id === resultId);
+  const groups = [...new Set(results.map((r) => r.group))];
   const [budget, setBudget] = useState({
     hr: values?.budgetHr ?? "0",
     services: values?.budgetServices ?? "0",
@@ -72,38 +85,66 @@ export function ActivityForm({
 
   const toggle = (id: string) =>
     setParticipants((current) => (current.includes(id) ? current.filter((v) => v !== id) : [...current, id]));
+  const toggleIndicator = (id: string) =>
+    setIndicatorIds((current) => (current.includes(id) ? current.filter((v) => v !== id) : [...current, id]));
+  const outside = !!dates.start && !!dates.end && (dates.start < bounds.start || dates.end > bounds.end);
 
   return (
     <form action={formAction} onSubmit={onSubmit} className="space-y-5" key={key}>
       <input type="hidden" name="yearId" value={yearId} />
       <input type="hidden" name="participants" value={participants.join(",")} />
-      <input type="hidden" name="sortOrder" value={values?.sortOrder ?? 0} />
+      <input type="hidden" name="indicators" value={indicatorIds.filter((id) => result?.indicators.some((i) => i.id === id)).join(",")} />
 
       <section>
-        <h3 className="mb-3 text-sm font-semibold text-brand-800">Identification</h3>
+        <h3 className="mb-3 text-sm font-semibold text-brand-800">Rattachement et identification</h3>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="label">Code activité *</label>
-            <input name="code" defaultValue={values?.code} required placeholder="1.3.1.6" className="input" />
-            <FieldError state={state} name="code" />
-          </div>
-          <div>
-            <label className="label">Résultat attendu</label>
-            <select name="resultId" defaultValue={values?.resultId ?? ""} className="input">
-              <option value="">—</option>
-              {results.map((r) => (
-                <option key={r.id} value={r.id}>{r.label}</option>
+          <div className="sm:col-span-2">
+            <label className="label">Résultat attendu *</label>
+            <select name="resultId" value={resultId} onChange={(e) => setResultId(e.target.value)} required className="input">
+              <option value="" disabled>Choisir le résultat auquel l’activité contribue…</option>
+              {groups.map((group) => (
+                <optgroup key={group} label={group}>
+                  {results.filter((r) => r.group === group).map((r) => (
+                    <option key={r.id} value={r.id}>{r.label}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
+            <FieldError state={state} name="resultId" />
+            {results.length === 0 && (
+              <p className="mt-1 text-xs text-amber-700">Aucun résultat attendu actif : construisez d’abord la structure (axes, objectifs, résultats).</p>
+            )}
+          </div>
+          <div>
+            <label className="label">Code activité</label>
+            <p className="input bg-zinc-50 font-mono text-sm text-zinc-600">
+              {values?.code && !values.code.startsWith("~") ? values.code : result ? `${result.code}.… (attribué à l’enregistrement)` : "Attribué automatiquement"}
+            </p>
+            {values?.legacyCode && <p className="mt-1 text-xs text-zinc-400">Ancien code : {values.legacyCode}</p>}
+          </div>
+          <div>
+            <label className="label">IOV contributifs</label>
+            <div className="flex min-h-10 flex-col gap-1 rounded-lg border border-zinc-300 bg-white px-3 py-2">
+              {!result || result.indicators.length === 0 ? (
+                <span className="text-xs text-zinc-500">{result ? "Ce résultat n’a pas encore d’IOV." : "Choisissez d’abord le résultat."}</span>
+              ) : (
+                result.indicators.map((indicator) => (
+                  <label key={indicator.id} className="flex items-center gap-2 text-sm text-zinc-700">
+                    <input type="checkbox" checked={indicatorIds.includes(indicator.id)} onChange={() => toggleIndicator(indicator.id)} className="accent-brand-600" />
+                    {indicator.label}
+                  </label>
+                ))
+              )}
+            </div>
           </div>
           <div className="sm:col-span-2">
             <label className="label">Intitulé *</label>
-            <input name="name" defaultValue={values?.name} required className="input" />
+            <input name="name" defaultValue={values?.name} required className="input" placeholder="Court et orienté action" />
             <FieldError state={state} name="name" />
           </div>
           <div className="sm:col-span-2">
             <label className="label">Description détaillée</label>
-            <textarea name="description" rows={2} defaultValue={values?.description ?? ""} className="input" />
+            <textarea name="description" rows={2} defaultValue={values?.description ?? ""} className="input" placeholder="Objectif opérationnel, périmètre, méthode" />
           </div>
         </div>
       </section>
@@ -112,31 +153,41 @@ export function ActivityForm({
         <h3 className="mb-3 text-sm font-semibold text-brand-800">Exécution</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="label">Responsable</label>
-            <select name="ownerId" defaultValue={values?.ownerId ?? ""} className="input">
-              <option value="">—</option>
+            <label className="label">Responsable principal *</label>
+            <select name="ownerId" defaultValue={values?.ownerId ?? ""} required className="input">
+              <option value="" disabled>Choisir…</option>
               {people.map((p) => (
                 <option key={p.id} value={p.id}>{p.label}</option>
               ))}
             </select>
+            <FieldError state={state} name="ownerId" />
           </div>
           <div>
-            <label className="label">Direction</label>
-            <select name="directionId" defaultValue={values?.directionId ?? ""} className="input">
-              <option value="">—</option>
+            <label className="label">Direction pilote *</label>
+            <select name="directionId" defaultValue={values?.directionId ?? ""} required className="input">
+              <option value="" disabled>Choisir…</option>
               {directions.map((d) => (
                 <option key={d.id} value={d.id}>{d.label}</option>
               ))}
             </select>
+            <FieldError state={state} name="directionId" />
           </div>
           <div>
-            <label className="label">Date de début</label>
-            <input name="startDate" type="date" defaultValue={values?.startDate ?? ""} className="input" />
+            <label className="label">Date de début *</label>
+            <input name="startDate" type="date" required min={bounds.start} max={bounds.end} value={dates.start}
+              onChange={(e) => setDates((d) => ({ ...d, start: e.target.value }))} className="input" />
+            <FieldError state={state} name="startDate" />
           </div>
           <div>
-            <label className="label">Date de fin</label>
-            <input name="endDate" type="date" defaultValue={values?.endDate ?? ""} className="input" />
+            <label className="label">Date de fin *</label>
+            <input name="endDate" type="date" required min={dates.start || bounds.start} max={bounds.end} value={dates.end}
+              onChange={(e) => setDates((d) => ({ ...d, end: e.target.value }))} className="input" />
             <FieldError state={state} name="endDate" />
+          </div>
+          <div className="sm:col-span-2 text-sm">
+            <span className="text-zinc-500">Trimestres de réalisation (déduits des dates) : </span>
+            <span className="font-semibold text-brand-800">{quarters.length > 0 ? quarters.join(", ") : "—"}</span>
+            {outside && <p className="mt-1 text-xs text-red-600">La période doit s’inscrire dans l’exercice ({bounds.start} au {bounds.end}).</p>}
           </div>
           <div>
             <label className="label">Priorité</label>
@@ -173,24 +224,6 @@ export function ActivityForm({
             </div>
           </div>
         </div>
-      </section>
-
-      <section className="border-t border-zinc-100 pt-4">
-        <h3 className="mb-3 text-sm font-semibold text-brand-800">Planification trimestrielle *</h3>
-        <div className="flex flex-wrap gap-4">
-          {QUARTERS.map((quarter) => (
-            <label key={quarter.key} className="flex items-center gap-2 text-sm text-zinc-700">
-              <input
-                type="checkbox"
-                name={quarter.key}
-                defaultChecked={values?.[quarter.key]}
-                className="accent-brand-600"
-              />
-              {quarter.label}
-            </label>
-          ))}
-        </div>
-        <FieldError state={state} name="q1" />
       </section>
 
       <section className="border-t border-zinc-100 pt-4">

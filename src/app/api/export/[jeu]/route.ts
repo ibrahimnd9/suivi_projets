@@ -8,7 +8,7 @@ import { WORK_ITEM_LABELS } from "@/lib/planning-labels";
 import { buildTree, flattenTree, workItemInclude } from "@/lib/planning";
 import { RISK_STATUS_LABELS, kpiAchievement } from "@/lib/monitoring";
 import { recordAccess } from "@/lib/audit";
-import { activityBudget, activityInclude, computeActivityProgress, defaultPtbaYear, PTBA_ACTIVITY_STATUS_LABELS } from "@/lib/ptba";
+import { activityBudget, activityInclude, activityOrder, computeActivityProgress, defaultPtbaYear, PTBA_ACTIVITY_STATUS_LABELS } from "@/lib/ptba";
 
 import { ESCALATION_LABELS, circuitIndicators } from "@/lib/dashboard";
 import { INCIDENT_SEVERITY_LABELS, INCIDENT_STATUS_LABELS } from "@/lib/incident-labels";
@@ -210,19 +210,26 @@ async function dataset(jeu: string, user: Viewer, params: URLSearchParams) {
       const activities = await db.ptbaActivity.findMany({
         where: { yearId: year.id },
         include: activityInclude,
-        orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+        orderBy: activityOrder,
       });
       return csvResponse(
         `ptba-${year.year}`,
         [
-          "Exercice", "Code", "Activité", "Résultat attendu", "Responsable", "Direction", "Statut", "Avancement %",
+          "Exercice", "Code", "Ancien code", "Axe", "Objectif", "Résultat attendu", "IOV contributifs", "Activité",
+          "Responsable", "Direction", "Début", "Fin", "Trimestres", "Statut", "Avancement %",
           "Prévu", "Engagé hors projets", "Payé hors projets", "Budget des projets imputé", "Engagé projets imputé",
           "Consommé projets imputé", "Engagé total", "Consommé total", "Solde", "Taux d'exécution %", "Projets liés (part)",
         ],
         activities.map((a) => {
           const b = activityBudget(a);
           return [
-            year.year, a.code, a.name, a.result?.code, a.owner ? displayName(a.owner) : "", a.direction?.name,
+            year.year, a.code, a.legacyCode ?? "",
+            a.ptbaResult ? `${a.ptbaResult.objective.axis.code} ${a.ptbaResult.objective.axis.name}` : "",
+            a.ptbaResult ? `${a.ptbaResult.objective.code} ${a.ptbaResult.objective.name}` : "",
+            a.ptbaResult ? `${a.ptbaResult.code} ${a.ptbaResult.statement}` : "",
+            a.indicators.map((i) => i.indicator.code).join(", "),
+            a.name, a.owner ? displayName(a.owner) : "", a.direction?.name, a.startDate, a.endDate,
+            [a.q1 && "T1", a.q2 && "T2", a.q3 && "T3", a.q4 && "T4"].filter(Boolean).join(" "),
             PTBA_ACTIVITY_STATUS_LABELS[a.status], decimal(Math.round(computeActivityProgress(a).value * 100) / 100),
             decimal(b.planned), decimal(b.directCommitted), decimal(b.directPaid), decimal(round2(b.projectsBudget)),
             decimal(round2(b.projectsCommitted)), decimal(round2(b.projectsSpent)), decimal(round2(b.committed)),

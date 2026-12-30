@@ -18,6 +18,7 @@ import { auditAction, READ_ACTIONS } from "@/lib/audit-labels";
 import { Badge, EmptyState, PageHeader, ProgressBar, RefBadge, formatAmount, formatDate, formatDateTime } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { ActivityForm } from "../activity-form";
+import { loadStructure, selectableResults } from "@/lib/ptba-structure";
 import { deleteActivity, saveActivity, setActivityStatus } from "../actions";
 
 export async function generateMetadata({ params }: PageProps<"/ptba/[id]">) {
@@ -42,8 +43,8 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
   const budget = activityBudget(activity);
   const late = isActivityLate(activity, now);
 
-  const [results, people, directions, priorities, history, visibleProjects, yearShares] = await Promise.all([
-    db.expectedResult.findMany({ orderBy: { code: "asc" }, include: { objective: { include: { axis: true } } } }),
+  const [structure, people, directions, priorities, history, visibleProjects, yearShares] = await Promise.all([
+    loadStructure(activity.yearId),
     db.user.findMany({ where: { active: true, profile: { not: "EXTERNE" } }, orderBy: [{ lastName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
     db.direction.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     db.refItem.findMany({ where: { kind: "PRIORITY", active: true }, orderBy: { sortOrder: "asc" } }),
@@ -108,12 +109,14 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
             {activity.description && <p className="mb-4 text-sm whitespace-pre-line text-zinc-700">{activity.description}</p>}
             <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
               {[
-                ["Axe stratégique", activity.result ? `${activity.result.objective.axis.code} — ${activity.result.objective.axis.name}` : "—"],
-                ["Objectif", activity.result ? `${activity.result.objective.code} — ${activity.result.objective.name}` : "—"],
-                ["Résultat attendu", activity.result ? `${activity.result.code} — ${activity.result.description}` : "Non rattachée"],
+                ["Axe stratégique", activity.ptbaResult ? `${activity.ptbaResult.objective.axis.code} — ${activity.ptbaResult.objective.axis.name}` : "—"],
+                ["Objectif", activity.ptbaResult ? `${activity.ptbaResult.objective.code} — ${activity.ptbaResult.objective.name}` : "—"],
+                ["Résultat attendu", activity.ptbaResult ? `${activity.ptbaResult.code} — ${activity.ptbaResult.statement}` : "Non rattachée"],
+                ["IOV contributifs", activity.indicators.map((i) => `${i.indicator.code} — ${i.indicator.name}`).join(" ; ") || "—"],
                 ["Responsable", activity.owner ? displayName(activity.owner) : "—"],
                 ["Direction", activity.direction?.name ?? "—"],
                 ["Trimestres", QUARTERS.filter((q) => activity[q.key]).map((q) => q.label).join(", ") || "—"],
+                ...(activity.legacyCode ? [["Ancien code", activity.legacyCode]] : []),
               ].map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-4 border-b border-zinc-50 py-1">
                   <dt className="text-zinc-500">{label}</dt>
@@ -228,19 +231,23 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
               <ActivityForm
                 action={saveActivity.bind(null, activity.id)}
                 yearId={activity.yearId}
+                year={activity.year.year}
+                bounds={{
+                  start: asInputDate(activity.year.startDate) ?? `${activity.year.year}-01-01`,
+                  end: asInputDate(activity.year.endDate) ?? `${activity.year.year}-12-31`,
+                }}
                 submitLabel="Enregistrer"
-                results={results.map((r) => ({
-                  id: r.id,
-                  label: `${r.code} — ${r.description.slice(0, 60)} (${r.objective.axis.code})`,
-                }))}
+                results={selectableResults(structure).filter((r) => !structure.some((a) => a.unclassified && a.objectives.some((o) => o.results.some((x) => x.id === r.id))))}
                 people={people.map((p) => ({ id: p.id, label: `${p.lastName.toUpperCase()} ${p.firstName}` }))}
                 directions={directions.map((d) => ({ id: d.id, label: d.name }))}
                 priorities={priorities.map((p) => ({ id: p.id, label: p.label }))}
                 values={{
                   code: activity.code,
+                  legacyCode: activity.legacyCode,
                   name: activity.name,
                   description: activity.description,
-                  resultId: activity.resultId,
+                  resultId: activity.ptbaResult?.objective.axis.unclassified ? null : activity.ptbaResultId,
+                  indicatorIds: activity.indicators.map((i) => i.indicatorId),
                   ownerId: activity.ownerId,
                   directionId: activity.directionId,
                   startDate: asInputDate(activity.startDate),
@@ -249,17 +256,12 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
                   status: activity.status,
                   progressManual: activity.progressManual === null ? null : String(activity.progressManual),
                   progressComment: activity.progressComment,
-                  q1: activity.q1,
-                  q2: activity.q2,
-                  q3: activity.q3,
-                  q4: activity.q4,
                   budgetHr: String(activity.budgetHr),
                   budgetServices: String(activity.budgetServices),
                   budgetInvestment: String(activity.budgetInvestment),
                   budgetOperating: String(activity.budgetOperating),
                   committed: String(activity.committed),
                   paid: String(activity.paid),
-                  sortOrder: activity.sortOrder,
                   participants: activity.participants.map((p) => p.userId),
                 }}
               />

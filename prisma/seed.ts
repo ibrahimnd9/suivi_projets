@@ -231,6 +231,8 @@ async function main() {
   }
   if (renumbered > 0) console.log(`Planning : ${renumbered} élément(s) renuméroté(s).`);
 
+  await reprisePtbaStructure();
+
   // Organisation minimale
   const dg = await db.direction.upsert({
     where: { code: "DG" },
@@ -265,6 +267,195 @@ async function main() {
     console.log(`Compte administrateur déjà présent : ${email}`);
   }
   console.log("Initialisation terminée.");
+}
+
+/**
+ * Reprise PTBA (refonte P1, arbitrage A1) : la structure Axe → Objectif → Résultat devient
+ * propre à chaque exercice. Pour un exercice qui n'a pas encore de structure, les axes du
+ * plan stratégique rattaché, et ceux des résultats utilisés par ses activités, sont copiés
+ * avec leurs objectifs et résultats ; les activités sont rattachées à la copie de leur
+ * résultat. Une activité sans résultat va dans un résultat « À classer », signalé dans
+ * l'assistant. Les anciens codes sont conservés (legacyCode) et chaque correspondance est
+ * inscrite au journal. Rejouée, la reprise ne fait rien : seuls les exercices sans structure
+ * et les activités sans résultat de l'exercice sont traités.
+ * Codification identique à src/lib/ptba-structure.ts, recopiée ici : l'image de migration
+ * ne contient que prisma/.
+ */
+async function reprisePtbaStructure() {
+  const years = await db.ptbaYear.findMany({ include: { _count: { select: { axes: true } } }, orderBy: { year: "asc" } });
+  for (const year of years) {
+    if (!year.startDate || !year.endDate) {
+      await db.ptbaYear.update({
+        where: { id: year.id },
+        data: {
+          startDate: year.startDate ?? new Date(Date.UTC(year.year, 0, 1)),
+          endDate: year.endDate ?? new Date(Date.UTC(year.year, 11, 31)),
+        },
+      });
+    }
+    const pending = await db.ptbaActivity.findMany({
+      where: { yearId: year.id, ptbaResultId: null },
+      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      select: { id: true, code: true, name: true, resultId: true },
+    });
+    const firstTime = year._count.axes === 0;
+    if (pending.length === 0 && (!firstTime || !year.planId)) continue;
+
+    const report = await db.$transaction(async (tx) => {
+      const resultMap = new Map<string, { id: string; code: string }>();
+      let axes = 0;
+      let objectives = 0;
+      let results = 0;
+      let axisRank = await tx.ptbaAxis.count({ where: { yearId: year.id } });
+
+      if (firstTime) {
+        const usedResultIds = pending.map((a) => a.resultId).filter((id): id is string => !!id);
+        const usedAxes = await tx.expectedResult.findMany({
+          where: { id: { in: usedResultIds } },
+          select: { objective: { select: { axisId: true } } },
+        });
+        const axisIds = [...new Set(usedAxes.map((r) => r.objective.axisId))];
+        const legacyAxes = await tx.strategicAxis.findMany({
+          where: { OR: [...(year.planId ? [{ planId: year.planId }] : []), { id: { in: axisIds } }] },
+          orderBy: [{ plan: { startYear: "asc" } }, { sortOrder: "asc" }, { code: "asc" }],
+          include: {
+            objectives: {
+              orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+              include: { results: { orderBy: [{ sortOrder: "asc" }, { code: "asc" }] } },
+            },
+          },
+        });
+        for (const legacyAxis of legacyAxes) {
+          axisRank += 1;
+          const aCode = String(axisRank);
+          const axis = await tx.ptbaAxis.create({
+            data: {
+              yearId: year.id,
+              rank: axisRank,
+              code: aCode,
+              legacyCode: legacyAxis.code,
+              name: legacyAxis.name,
+              description: legacyAxis.description,
+            },
+          });
+          axes += 1;
+          for (const [oi, legacyObjective] of legacyAxis.objectives.entries()) {
+            const oCode = `${aCode}.${oi + 1}`;
+            const objective = await tx.ptbaObjective.create({
+              data: {
+                axisId: axis.id,
+                rank: oi + 1,
+                code: oCode,
+                legacyCode: legacyObjective.code,
+                name: legacyObjective.name,
+                description: legacyObjective.description,
+              },
+            });
+            objectives += 1;
+            for (const [ri, legacyResult] of legacyObjective.results.entries()) {
+              const rCode = `${oCode}.${ri + 1}`;
+              const result = await tx.ptbaResult.create({
+                data: {
+                  objectiveId: objective.id,
+                  rank: ri + 1,
+                  code: rCode,
+                  legacyCode: legacyResult.code,
+                  statement: legacyResult.description,
+                  description: legacyResult.verification ? `Source de vérification : ${legacyResult.verification}` : null,
+                },
+              });
+              results += 1;
+              resultMap.set(legacyResult.id, { id: result.id, code: rCode });
+            }
+          }
+        }
+      }
+
+      // Activités sans résultat repris : résultat « À classer », créé une seule fois par exercice.
+      let unclassified: { id: string; code: string } | null = null;
+      const toClassify = pending.filter((a) => !a.resultId || !resultMap.has(a.resultId));
+      if (toClassify.length > 0) {
+        const existing = await tx.ptbaResult.findFirst({
+          where: { objective: { axis: { yearId: year.id, unclassified: true } } },
+          select: { id: true, code: true },
+        });
+        if (existing) {
+          unclassified = existing;
+        } else {
+          axisRank += 1;
+          const aCode = String(axisRank);
+          const axis = await tx.ptbaAxis.create({
+            data: { yearId: year.id, rank: axisRank, code: aCode, name: "À classer", unclassified: true },
+          });
+          const objective = await tx.ptbaObjective.create({
+            data: { axisId: axis.id, rank: 1, code: `${aCode}.1`, name: "À classer" },
+          });
+          const result = await tx.ptbaResult.create({
+            data: {
+              objectiveId: objective.id,
+              rank: 1,
+              code: `${aCode}.1.1`,
+              statement: "Activités reprises sans résultat attendu, à reclasser",
+            },
+          });
+          unclassified = { id: result.id, code: result.code };
+        }
+      }
+
+      // Codes en deux temps : un ancien code peut coïncider avec un nouveau.
+      const target = (a: (typeof pending)[number]) => (a.resultId && resultMap.get(a.resultId)) || unclassified!;
+      const nextRankByResult = new Map<string, number>();
+      for (const result of new Set(pending.map((a) => target(a).id))) {
+        const last = await tx.ptbaActivity.aggregate({ where: { ptbaResultId: result }, _max: { rank: true } });
+        nextRankByResult.set(result, last._max.rank ?? 0);
+      }
+      const assignments = pending.map((activity) => {
+        const result = target(activity);
+        const rank = (nextRankByResult.get(result.id) ?? 0) + 1;
+        nextRankByResult.set(result.id, rank);
+        return { activity, resultId: result.id, rank, code: `${result.code}.${rank}` };
+      });
+      for (const { activity } of assignments) {
+        await tx.ptbaActivity.update({ where: { id: activity.id }, data: { code: `~${activity.id}` } });
+      }
+      for (const { activity, resultId, rank, code } of assignments) {
+        await tx.ptbaActivity.update({
+          where: { id: activity.id },
+          data: { ptbaResultId: resultId, rank, code, legacyCode: activity.code },
+        });
+        await tx.auditLog.create({
+          data: {
+            userName: "Reprise automatique",
+            action: "UPDATE",
+            entity: "Activité PTBA",
+            entityId: activity.id,
+            entityLabel: `${code} — ${activity.name}`,
+            field: "Code (reprise de la structure PTBA)",
+            oldValue: activity.code,
+            newValue: code,
+          },
+        });
+      }
+      const summary =
+        `${axes} axe(s), ${objectives} objectif(s), ${results} résultat(s) repris ; ` +
+        `${assignments.length - toClassify.length} activité(s) rattachée(s), ${toClassify.length} à classer`;
+      await tx.auditLog.create({
+        data: {
+          userName: "Reprise automatique",
+          action: "UPDATE",
+          entity: "Exercice PTBA",
+          entityId: year.id,
+          entityLabel: year.label,
+          field: "Reprise de la structure PTBA",
+          newValue: summary,
+        },
+      });
+      return { summary, assignments };
+    });
+
+    console.log(`PTBA ${year.year} : ${report.summary}.`);
+    for (const { activity, code } of report.assignments) console.log(`  ${activity.code} → ${code}  ${activity.name}`);
+  }
 }
 
 main()
