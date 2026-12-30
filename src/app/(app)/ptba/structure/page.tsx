@@ -272,7 +272,7 @@ export default async function PtbaStructurePage({ searchParams }: PageProps<"/pt
                                 )}
                               >
                                 <p className="text-xs text-zinc-500">
-                                  {indicator.unit} · référence {fmt(indicator.baseline)} → cible {fmt(indicator.target)} ·{" "}
+                                  {indicator.unit && `${indicator.unit} · `}référence {fmt(indicator.baseline)} → cible {fmt(indicator.target)} ·{" "}
                                   {indicator.direction === "BAISSE" ? "baisse recherchée" : "hausse recherchée"} · {KPI_FREQUENCY_LABELS[indicator.frequency].toLowerCase()}
                                   {indicator.owner && ` · ${displayName(indicator.owner)}`}
                                 </p>

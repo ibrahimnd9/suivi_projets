@@ -1,0 +1,2065 @@
+{
+  "reference": "PTBA 2026 SYNAPSYS – v27022026 – VF",
+  "year": 2026,
+  "label": "PTBA 2026",
+  "axes": [
+    {
+      "code": "1",
+      "name": "Innovation, excellence opérationnelle et expertise sectorielle",
+      "objectives": [
+        {
+          "code": "1.1",
+          "name": "Industrialiser nos solutions.produits propriétaires (SYLAB, SunuID, …)",
+          "results": [
+            {
+              "code": "1.1.1",
+              "statement": "Des algorithmes de détection de fraude sont intégrés aux produits",
+              "iov": "Taux de détection > 95% et faux positifs < 5%",
+              "activities": [
+                {
+                  "docCode": "1.1.1.1",
+                  "name": "Développement et intégration de modules d'IA pour la détection de fraude dans SYLAB et SunuID",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Version de SYLAB commercialisée"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Stabilité des équipes techniques et accès aux environnements de test"
+                }
+              ]
+            },
+            {
+              "code": "1.1.2",
+              "statement": "La gestion des licences est automatisée",
+              "iov": "Dossier de conception validé",
+              "activities": [
+                {
+                  "docCode": "1.1.2.1",
+                  "name": "Conception d'un portail de gestion automatisée des licences logicielles.",
+                  "quarters": [
+                    4
+                  ],
+                  "livrables": [
+                    "Portail"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Stabilité des équipes techniques et accès aux environnements de test"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "1.2",
+          "name": "Consolider l'écosystème de partenaires stratégiques (partenaires technologiques, ARTP, CDP, …)",
+          "results": [
+            {
+              "code": "1.2.1",
+              "statement": "Les partenariats majeurs (Idemia, Microsoft, AWS, ID3, FAMOCO, SELP, NXP, Toppan, DIOTALI, ...) sont formalisés",
+              "iov": "Conventions formelles signées avec sept (7) partenaires stratégiques, au moins",
+              "activities": [
+                {
+                  "docCode": "1.2.1.1",
+                  "name": "Signature de NDA et de conventions formelles avec des partneriares et fournisseurs",
+                  "quarters": [
+                    2,
+                    3
+                  ],
+                  "livrables": [
+                    "NDA",
+                    "Conventions de partenariats"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Réactivité des partenaires externes et décaissement ponctuel du budget de communication"
+                }
+              ]
+            },
+            {
+              "code": "1.2.2",
+              "statement": "La mise à dispostion d'équipes et d'expertise auprès de partenaires se poursuit",
+              "iov": "Nombre de contrats renouvellés (au moins 80%)",
+              "activities": [
+                {
+                  "docCode": "1.2.2.1",
+                  "name": "Signature de contrat.s avec ORANGE pour la mise à dispostion de ressources",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Contrat"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Réactivité des partenaires externes et décaissement ponctuel du budget de communication"
+                },
+                {
+                  "docCode": "1.2.2.2",
+                  "name": "Signature de contrat.s avec ATOS pour la mise à dispostion de ressources",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Contrat"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Réactivité des partenaires externes et décaissement ponctuel du budget de communication"
+                },
+                {
+                  "docCode": "1.2.2.3",
+                  "name": "Signature de contrat.s avec le BOCS pour la mise à dispostion de ressources",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Contrat"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Réactivité des partenaires externes et décaissement ponctuel du budget de communication"
+                },
+                {
+                  "docCode": "1.2.2.4",
+                  "name": "Signature de contrat.s avec une.des entités pour la mise à dispostion de ressources",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Contrat"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Réactivité des partenaires externes et décaissement ponctuel du budget de communication"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "1.3",
+          "name": "Garantir l'excellence opérationnelle des plateformes (disponibilité, sécurité, …) et une bonne mise en œuvre des projets",
+          "results": [
+            {
+              "code": "1.3.1",
+              "statement": "Les projets complexes sont livrés dans les délais",
+              "iov": "Ecart dans le respect des délais (SLA) sur les projets majeurs, n'exédant pas 20%",
+              "activities": [
+                {
+                  "docCode": "1.3.1.1",
+                  "name": "Pose du cadre de planification, de suivi et d'élvaluation",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Note conceptuelle"
+                  ],
+                  "responsables": [
+                    "PMO"
+                  ],
+                  "prealables": "Articulation bien faite entre le PTBA et le planning des projets"
+                },
+                {
+                  "docCode": "1.3.1.2",
+                  "name": "Planification des projets",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Planning dans MS Projet ou autres"
+                  ],
+                  "responsables": [
+                    "PMO",
+                    "Directeurs"
+                  ],
+                  "prealables": "L'équipe compend la planification opérationnelle et le réalise."
+                },
+                {
+                  "docCode": "1.3.1.3",
+                  "name": "Définition des indicateurs pour les activités, sous-activités et autres",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "IOV"
+                  ],
+                  "responsables": [
+                    "PMO"
+                  ],
+                  "prealables": "Le chaînage est bien fait et les indicateurs sont pertinents"
+                },
+                {
+                  "docCode": "1.3.1.4",
+                  "name": "Elaborarion cadre de mesure de performance",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Cadre de performance"
+                  ],
+                  "responsables": [
+                    "PMO"
+                  ],
+                  "prealables": "Plan opérationnel de suivi-évaluation"
+                },
+                {
+                  "docCode": "1.3.1.5",
+                  "name": "Reporting régulier pour le suivi-évalutaion",
+                  "quarters": [
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapports"
+                  ],
+                  "responsables": [
+                    "PMO"
+                  ],
+                  "prealables": "Alllocation ressources mieux maîtrisée, délais respectés et tableau de bord alimenté"
+                },
+                {
+                  "docCode": "1.3.1.6",
+                  "name": "Installation d'une usine de production de documents sécurisés",
+                  "quarters": [
+                    4
+                  ],
+                  "livrables": [
+                    "PV de réception et rapports sur l'état d'avanacement du montage de l'usine"
+                  ],
+                  "responsables": [
+                    "Direction générale"
+                  ],
+                  "prealables": "Les études de faisabilité et études techniques sont bouclées"
+                }
+              ]
+            },
+            {
+              "code": "1.3.2",
+              "statement": "Un audit des plateformes est réalisé et les corrections entamées (datacenter Synapsys, solutions, …)",
+              "iov": "Disponibilité (SLA) des plateformes (Cible : > 99 %).",
+              "activities": [
+                {
+                  "docCode": "1.3.2.1",
+                  "name": "Réalisation d'un audit complet de sécurité des datacenters, applications et assimilés (CDC, Synapsys, filiales) et mise en œuvre des corrections",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "Rapport d'audit"
+                  ],
+                  "responsables": [
+                    "Infra, réseaux et sécurité"
+                  ],
+                  "prealables": "Choix des auditeurs et étendue de la mission"
+                }
+              ]
+            },
+            {
+              "code": "1.3.3",
+              "statement": "Toutes les acquisitons (matériel, licences, …) nécessaires sont faites",
+              "iov": "Aucun manquement lié aux préalables contractuels (acquisitions) pour les projets objets de contrats",
+              "activities": [
+                {
+                  "docCode": "1.3.3.1",
+                  "name": "Elaborarion d'un PPM",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "PPM 2026"
+                  ],
+                  "responsables": [
+                    "DAF"
+                  ],
+                  "prealables": "Disponibilité des inputs relativement aux projets"
+                },
+                {
+                  "docCode": "1.3.3.2",
+                  "name": "Création Commissionn des marchés",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Décision"
+                  ],
+                  "responsables": [
+                    "DAF"
+                  ],
+                  "prealables": "Réaction du DG pour valider les propostions"
+                },
+                {
+                  "docCode": "1.3.3.3",
+                  "name": "Création Comité de Gestion des Réclamations",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Décision"
+                  ],
+                  "responsables": [
+                    "DAF"
+                  ],
+                  "prealables": "Réaction du DG pour valider les propostions"
+                },
+                {
+                  "docCode": "1.3.3.4",
+                  "name": "Mise en place un comité de rédaction des offres",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Offres"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Etendue de la mission et organisation"
+                },
+                {
+                  "docCode": "1.3.3.5",
+                  "name": "Suivi des commandes et achats dans le respect des procédures",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapport sur toutes les commandes et achats"
+                  ],
+                  "responsables": [
+                    "DAF"
+                  ],
+                  "prealables": "Réactivité interne, capacité d'anticipation des équipes et collaboration"
+                },
+                {
+                  "docCode": "1.3.3.6",
+                  "name": "Reporting sur les marchés",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapport sur les marchés"
+                  ],
+                  "responsables": [
+                    "DAF"
+                  ],
+                  "prealables": "Respect des procédures et efficience"
+                }
+              ]
+            },
+            {
+              "code": "1.3.4",
+              "statement": "Assurer le déménagement sans effets néfastes sur l'activité",
+              "iov": "Changement d'adresse publié, Branding assuré, Redémarrage des services sans rupture de plus de 72 heures",
+              "activities": [
+                {
+                  "docCode": "1.3.4.1",
+                  "name": "Déménagement dans de nouveaux locaux",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Rapport de déménagement"
+                  ],
+                  "responsables": [
+                    "DAF"
+                  ],
+                  "prealables": "Le contrat est signé et la date de déménagement fixée"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "1.4",
+          "name": "Assurer la gouvernance IT du Groupe CDC",
+          "results": [
+            {
+              "code": "1.4.1",
+              "statement": "Les travaux, prestations, fournitures et services prévus pour la CDC sont bien réalisés",
+              "iov": "Rapport final Convention spécifique n°1 (ou éventuel avenants) avec la CDC et facture finale retransmis",
+              "activities": [
+                {
+                  "docCode": "1.4.1.1",
+                  "name": "Déploiement infrastructure HCI complémentaire",
+                  "quarters": [
+                    3
+                  ],
+                  "livrables": [
+                    "Résultats des tests",
+                    "PV de réception"
+                  ],
+                  "responsables": [
+                    "Infra, réseaux et sécurité"
+                  ],
+                  "prealables": "Délais de commande et disponibilité ressources"
+                },
+                {
+                  "docCode": "1.4.1.2",
+                  "name": "Mise en place mini-SOC",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Rapports sur la SSI et le SOC"
+                  ],
+                  "responsables": [
+                    "Infra, réseaux et sécurité"
+                  ],
+                  "prealables": "Sécurité du SI maîtrisée"
+                },
+                {
+                  "docCode": "1.4.1.3",
+                  "name": "Assistance et maintenance du SIG 1",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Rapport du Consultant"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Processus compris"
+                },
+                {
+                  "docCode": "1.4.1.4",
+                  "name": "Déploiement des modules retenus du SIG 2",
+                  "quarters": [
+                    1,
+                    2,
+                    3
+                  ],
+                  "livrables": [
+                    "Rapport d'explotation GED, Coussier, RH, Guichet, Dépôts et consignations, Buedget"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Délais de développement respectés"
+                },
+                {
+                  "docCode": "1.4.1.5",
+                  "name": "Suivi CDC Notaire (enrôlement, maintenance, …)",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Notes et rapports"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Sécurité maîtrisée et qualité de service"
+                },
+                {
+                  "docCode": "1.4.1.6",
+                  "name": "Interfaçage avec SAGE (ou logiciel de comptabilité)",
+                  "quarters": [
+                    2,
+                    3
+                  ],
+                  "livrables": [
+                    "Rapport d'échanges de données"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Décision portant sur la version de SAGE à utiliser et analyse des EDI"
+                },
+                {
+                  "docCode": "1.4.1.7",
+                  "name": "Déploiement sécurité environnementale dans les locaux techniques d'étage",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "PV de réception"
+                  ],
+                  "responsables": [
+                    "Infra, réseaux et sécurité"
+                  ],
+                  "prealables": "Tests des équipements"
+                },
+                {
+                  "docCode": "1.4.1.8",
+                  "name": "Déploiement complémentaire système d'extinction et tests concluants",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "Tests système d'extinction",
+                    "Certidficatin par une entité autorisée"
+                  ],
+                  "responsables": [
+                    "Infra, réseaux et sécurité"
+                  ],
+                  "prealables": "Tests des équipements"
+                },
+                {
+                  "docCode": "1.4.1.9",
+                  "name": "Description du PRA, du PCA et du système de backup",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "PRA, PCA, Politique et Procédures de sauvegardes"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Description et simulations, tests des sauvegardes"
+                },
+                {
+                  "docCode": "1.4.1.10",
+                  "name": "Déploiement complémentaire de la téléphonie IP",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "PV de réception de la téléphonie IP"
+                  ],
+                  "responsables": [
+                    "Infra, réseaux et sécurité"
+                  ],
+                  "prealables": "Agrégation de la téléphonie du Groupe"
+                },
+                {
+                  "docCode": "1.4.1.11",
+                  "name": "Description des procédures de la vidéo-surveillance",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Procédures de gestion du système de contrôle d'accès avec les rôles"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Alertes automatisées et exploitation optimisée"
+                },
+                {
+                  "docCode": "1.4.1.12",
+                  "name": "Description des procédures d'accès et de pointage biométrique",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Procédures de gestion de la vidéo surveillance avec les rôles"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Jounalisation assurée etexploitatble"
+                },
+                {
+                  "docCode": "1.4.1.13",
+                  "name": "Description des procédures d'administration IT de la CDC (Salle, serveurs, domaine, appli, données, téléphonie, application, ...)",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Politiques et procédures d'administration"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Manuel de procédure d'exploitation"
+                },
+                {
+                  "docCode": "1.4.1.14",
+                  "name": "Stratégie de gestion des mots de passe",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Rapport sur la gestion des mots de passe (objets, administrateurs)"
+                  ],
+                  "responsables": [
+                    "CT"
+                  ],
+                  "prealables": "Sécurité de smots de passe renforcée"
+                },
+                {
+                  "docCode": "1.4.1.15",
+                  "name": "Suivi des licences",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Liste des licences, délais de renouvellement et correspondances"
+                  ],
+                  "responsables": [
+                    "Infra, réseaux et sécurité"
+                  ],
+                  "prealables": "Aucune licence n'expire"
+                },
+                {
+                  "docCode": "1.4.1.16",
+                  "name": "Mise à jour des déclarations à la CDP",
+                  "quarters": [
+                    3
+                  ],
+                  "livrables": [
+                    "Déclarations à jour"
+                  ],
+                  "responsables": [
+                    "CT"
+                  ],
+                  "prealables": "Conformité légale"
+                },
+                {
+                  "docCode": "1.4.1.17",
+                  "name": "Paiement dans les délais des redevances (hébergeurs, swift, domaine, …)",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Notes à la CDC et mémos"
+                  ],
+                  "responsables": [
+                    "CT"
+                  ],
+                  "prealables": "Haute disponibilité"
+                },
+                {
+                  "docCode": "1.4.1.18",
+                  "name": "Application mobile déployée",
+                  "quarters": [
+                    3
+                  ],
+                  "livrables": [
+                    "Raport de téléchargements et d'exploitation"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Téléchargelents"
+                },
+                {
+                  "docCode": "1.4.1.19",
+                  "name": "Déploiement, maintenance site web et webmarketing",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapports"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "La fréquatation augmente"
+                },
+                {
+                  "docCode": "1.4.1.20",
+                  "name": "Paiement digital intégré dans les solutions digitales de la CDC",
+                  "quarters": [
+                    3
+                  ],
+                  "livrables": [
+                    "PV de réception"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Sécurité renforcée et confiance"
+                },
+                {
+                  "docCode": "1.4.1.21",
+                  "name": "Support et help desk",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapports mensuels"
+                  ],
+                  "responsables": [
+                    "Infra, réseaux et sécurité",
+                    "DACS"
+                  ],
+                  "prealables": "Qualité de service et disponibilité"
+                },
+                {
+                  "docCode": "1.4.1.22",
+                  "name": "Amélioration de l'organisation du support, help desk",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "Procédures de suivi du SLA"
+                  ],
+                  "responsables": [
+                    "CT"
+                  ],
+                  "prealables": "Processus décrites et respectées"
+                },
+                {
+                  "docCode": "1.4.1.23",
+                  "name": "Formations",
+                  "quarters": [
+                    1,
+                    2,
+                    3
+                  ],
+                  "livrables": [
+                    "Rapports de formations sur Office 365"
+                  ],
+                  "responsables": [
+                    "CT"
+                  ],
+                  "prealables": "Organisation (présentiel ou en ligne) et délais respectés"
+                },
+                {
+                  "docCode": "1.4.1.24",
+                  "name": "Reporting mensuel régulier",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapports mensuels et ceux trimesttriels"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Qualité et ponctualité des remontées d'informations des pôles opérationnels"
+                },
+                {
+                  "docCode": "1.4.1.25",
+                  "name": "Docucmentation et rapport final",
+                  "quarters": [
+                    3
+                  ],
+                  "livrables": [
+                    "Rapport final et livrables joints"
+                  ],
+                  "responsables": [
+                    "PMO"
+                  ],
+                  "prealables": "Qualité et ponctualité des remontées d'informations des pôles opérationnels"
+                },
+                {
+                  "docCode": "1.4.1.26",
+                  "name": "Suivi technique",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Planning",
+                    "Rapport d'avanacement (SE et reporting projet)"
+                  ],
+                  "responsables": [
+                    "PMO"
+                  ],
+                  "prealables": "Qualité et ponctualité des remontées d'informations des pôles opérationnels"
+                },
+                {
+                  "docCode": "1.4.1.27",
+                  "name": "Suivi de la facturation",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "RSF"
+                  ],
+                  "responsables": [
+                    "DAF"
+                  ],
+                  "prealables": "Qualité et ponctualité des remontées d'informations des pôles opérationnels"
+                },
+                {
+                  "docCode": "1.4.1.28",
+                  "name": "Réunion des comités (CDC et SYNAPSYS)",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Comptes-rendus et fiches de présence"
+                  ],
+                  "responsables": [
+                    "Direction générale"
+                  ],
+                  "prealables": null
+                }
+              ]
+            },
+            {
+              "code": "1.4.2",
+              "statement": "Un cadre harmonisé est adopté pour le Groupe, prenant en charge tous les aspects (contractualisation, mutualisation, gouvernance centralisée…)",
+              "iov": "Schéma directeur informatique groupe validé par la CDC",
+              "activities": [
+                {
+                  "docCode": "1.4.2.1",
+                  "name": "Recueil de l'existant",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Rapport sur l'existant et annexes"
+                  ],
+                  "responsables": [
+                    "CT"
+                  ],
+                  "prealables": "Délais de réalisation et bonne oprganisation des données reçues"
+                },
+                {
+                  "docCode": "1.4.2.2",
+                  "name": "Analyse et scénarisation",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "Rapport"
+                  ],
+                  "responsables": [
+                    "DGA"
+                  ],
+                  "prealables": "Méthodes d'évaluation des scénarios"
+                },
+                {
+                  "docCode": "1.4.2.3",
+                  "name": "Présentation du rapport du SDI",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "Rapport du SDI du Groupe CDC (Stratégie, Politiques, Plans d'actions, Budgets, …)"
+                  ],
+                  "responsables": [
+                    "Direction générale"
+                  ],
+                  "prealables": "Adhésion du top management du Groupe"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "2",
+      "name": "Offre spécialisée dans la biométrie, la transformation numérique et diversification",
+      "objectives": [
+        {
+          "code": "2.1",
+          "name": "Concrétiser les grands projets de souveraineté (État, Ministères, …)",
+          "results": [
+            {
+              "code": "2.1.1",
+              "statement": "Les conventions avec les Ministères (...) sont transformées en contrats actifs",
+              "iov": "Nombre de conventions spcécifiques signées ; Amorçage effectif des projets (versements effectifs par la CDC et.ou les clients)",
+              "activities": [
+                {
+                  "docCode": "2.1.1.1",
+                  "name": "Négociation et signature des conventions spécifiques (CDC-Etat, CDC-Synapsys) ou contrats d'exécution pour les projets étatiques (Ministères, DAF, etc.)",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Conventions spécifiques"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                }
+              ]
+            },
+            {
+              "code": "2.1.2",
+              "statement": "Les grands projets de souverraineté et.ou stratégiques démarrent",
+              "iov": "Des titres sécurisés sont émis via les solutions de Synapsys et Rapports de projets",
+              "activities": [
+                {
+                  "docCode": "2.1.2.1",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets du MIAAESE (diaspora)",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Rapport de déploiement des cartes consulaires et titres sécurisés (passeports diplomatiques et de service)"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.2",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets du MISP (intérieur)",
+                  "quarters": [
+                    3
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec MISP"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.3",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets du MFP (fonction publique)",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec MFP"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.4",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets du MEPM (mines)",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec MEPM"
+                  ],
+                  "responsables": [
+                    "DDP",
+                    "IT"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.5",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets de la LONASE",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec la LONASE"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.6",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets du MESRI (enseignement supérieur)",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec le MESRI"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.7",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets de l'AIBD",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec l'AIBD"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.8",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets du COUD (phase 2)",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec le COUD"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.9",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets de la DAF/MISP",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec lA DAF"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.10",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets de la DGE/MISP",
+                  "quarters": [
+                    3
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec lA DGE"
+                  ],
+                  "responsables": [
+                    "DE"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.11",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets de la l'ANEC",
+                  "quarters": [
+                    3
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec l'ANEC"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.12",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets de la GENDARMERIE",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec lA GENDARMERIE"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.13",
+                  "name": "Signature de convention spécifique ou de contrat portant sur des projets de LA POSTE",
+                  "quarters": [
+                    3
+                  ],
+                  "livrables": [
+                    "Conventions spécifique et.ou contrats avec LA POSTE"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.1.2.14",
+                  "name": "Suivi des projets et respects des engagements",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Plannings",
+                    "Indicateurs"
+                  ],
+                  "responsables": [
+                    "Direction générale"
+                  ],
+                  "prealables": "Planning détaillés et chaînage"
+                },
+                {
+                  "docCode": "2.1.2.15",
+                  "name": "Travaux sur le projet de CNI",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Conventions"
+                  ],
+                  "responsables": [
+                    "DG"
+                  ],
+                  "prealables": "Décision finale des plus hautes autorités et signature d'une convention"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "2.2",
+          "name": "Diversifier le portefeuille vers le secteur privé (Banques/Assurances/Telco)",
+          "results": [
+            {
+              "code": "2.2.1",
+              "statement": "Les solutions d'authentification (SYLAB, ID-EXCHANGE, ...) sont adoptées par des banques.assurances, …",
+              "iov": "Au moins 3 institutions financières sont clientes",
+              "activities": [
+                {
+                  "docCode": "2.2.1.1",
+                  "name": "Contractualisation avec ECOBANK",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Contrat"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Accessibilité régistre national"
+                },
+                {
+                  "docCode": "2.2.1.2",
+                  "name": "Déploiement de SYLAB à ECOBANK",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "PV de réception"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Accessibilité régistre national"
+                },
+                {
+                  "docCode": "2.2.1.3",
+                  "name": "Conrtactualisation avec deux autres banques (pour SYLAB)",
+                  "quarters": [
+                    2,
+                    3
+                  ],
+                  "livrables": [
+                    "Contrats"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Accessibilité régistre national"
+                }
+              ]
+            },
+            {
+              "code": "2.2.2",
+              "statement": "Des contrats sont signés avec les opérateurs de télécoms, Fintech (Orange, Wave, Yas, ...) et.ou Régulateur",
+              "iov": "Au moins 2 opérateurs utilisent SYLAB ou un produit de Synapsys",
+              "activities": [
+                {
+                  "docCode": "2.2.2.1",
+                  "name": "Signature de convention spécifique entre Groupe et DAF",
+                  "quarters": [
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Conventions"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Engagement de la DAF"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "2.3",
+          "name": "Poursuivre l'expansion régionale (Internationalisation)",
+          "results": [
+            {
+              "code": "2.3.1",
+              "statement": "Le projet de digitalisation d'une caisse de dépôts ouest-africaine est lancé.",
+              "iov": "Convention spécifique signée pour la mise en œuvre du projet et début de déploiement",
+              "activities": [
+                {
+                  "docCode": "2.3.1.1",
+                  "name": "Signature de convention spécifique avec la CDI-BF et.ou la CDI-Niger",
+                  "quarters": [
+                    2,
+                    3
+                  ],
+                  "livrables": [
+                    "Conventions spécifique"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Désengagement et.ou délais de signature des conventios spécifiques"
+                },
+                {
+                  "docCode": "2.3.1.2",
+                  "name": "Adaptation et déploiement du Système Intégré de Gestion pour une Caisse des dépôts de la sous-région",
+                  "quarters": [
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "PV de réception"
+                  ],
+                  "responsables": [
+                    "IT"
+                  ],
+                  "prealables": "Disponibilité des modules métiers du SIG 2"
+                }
+              ]
+            },
+            {
+              "code": "2.3.2",
+              "statement": "La convention avec CDG Incept connaît un début de mise en oeuvre",
+              "iov": "Utilisation de solutions de Synapsys au Maroc et.ou échange d'expertise",
+              "activities": [
+                {
+                  "docCode": "2.3.2.1",
+                  "name": "Début de mise en œuvre de la convention avec CDG Incept",
+                  "quarters": [
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapports de missions, correspondances"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Echanges sur les besoins et opportunités des deux parties"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "3",
+      "name": "Renforcement du capital humain, amélioration de l’organisation et de la rentabilité",
+      "objectives": [
+        {
+          "code": "3.1",
+          "name": "Doper l'expertise et l'engagement des collaborateurs, en plus d'assurer une bonne prise en charge du personnel",
+          "results": [
+            {
+              "code": "3.1.1",
+              "statement": "Un alignement groupe est assuré (avantages sociaux, mobilité, team building,…) et la culture d'entreprise renforcée",
+              "iov": "Avantages Groupe internalisés à Synapsys et participation des agents de Synapsys au Team building Groupe",
+              "activities": [
+                {
+                  "docCode": "3.1.1.1",
+                  "name": "Internalisation des avantages",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Décisions, statuts et assimilés"
+                  ],
+                  "responsables": [
+                    "RH"
+                  ],
+                  "prealables": "Budget voté"
+                },
+                {
+                  "docCode": "3.1.1.2",
+                  "name": "Participation à la Rertaite stratégique Groupe et.ou au Team building",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Rapport RH"
+                  ],
+                  "responsables": [
+                    "RH"
+                  ],
+                  "prealables": "Déroulé percutent et participation forte notée"
+                },
+                {
+                  "docCode": "3.1.1.3",
+                  "name": "Mise à jour du PSD de SYNAPSYS",
+                  "quarters": [
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "PSD 2026-2030"
+                  ],
+                  "responsables": [
+                    "Direction générale"
+                  ],
+                  "prealables": "PCD CDC adopté"
+                }
+              ]
+            },
+            {
+              "code": "3.1.2",
+              "statement": "Un plan de formation est exécuté (technologies de pointe, management d'équipe, prise de parole, …)",
+              "iov": "Au moins 80% des agents formés sur des technologies de pointe sont certifiés et au moins 2 formations en management dispensées au directeurs et.ou équipe dirigeante",
+              "activities": [
+                {
+                  "docCode": "3.1.2.1",
+                  "name": "Evaluation des besoins de formation",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Rapport"
+                  ],
+                  "responsables": [
+                    "RH"
+                  ],
+                  "prealables": "Besoins alignés sur les objectifs de la société"
+                },
+                {
+                  "docCode": "3.1.2.2",
+                  "name": "Etablissement plan de formations",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Plan de formation"
+                  ],
+                  "responsables": [
+                    "RH"
+                  ],
+                  "prealables": "Equilibre entre besoin et budget prévu"
+                },
+                {
+                  "docCode": "3.1.2.3",
+                  "name": "Exécution du plan de formations",
+                  "quarters": [
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapports d'évaluations"
+                  ],
+                  "responsables": [
+                    "RH"
+                  ],
+                  "prealables": "Disponibilité des agents"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "3.2",
+          "name": "Améliorer la gouvernance et les processus (Qualité, conformité, risques & IT)",
+          "results": [
+            {
+              "code": "3.2.1",
+              "statement": "Les outils de pilotage (MDP, organigramme cible, …) sont actualisés, la gestion des risques et le contrôle internes sont opérationnalisés",
+              "iov": "Organigramme et MDP mis à jour, fiches de postes validés, système de contrôle interne adopté et cartographie des risques disponible",
+              "activities": [
+                {
+                  "docCode": "3.2.1.1",
+                  "name": "Mise à jour l'organigramme",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Organigramme"
+                  ],
+                  "responsables": [
+                    "RH"
+                  ],
+                  "prealables": "Organigramme optimisé et répondant aux ambitions"
+                },
+                {
+                  "docCode": "3.2.1.2",
+                  "name": "Adoption nouveau statut du personnel",
+                  "quarters": [
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Statut du personnel"
+                  ],
+                  "responsables": [
+                    "RH"
+                  ],
+                  "prealables": "Intégration avantages Groupe"
+                },
+                {
+                  "docCode": "3.2.1.3",
+                  "name": "Elaboration des fiches de postes",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Fiches de postes"
+                  ],
+                  "responsables": [
+                    "RH"
+                  ],
+                  "prealables": "Conformité technique"
+                },
+                {
+                  "docCode": "3.2.1.4",
+                  "name": "Mise en place d'un Comité de mise à jour du MDP",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Note de service"
+                  ],
+                  "responsables": [
+                    "Direction générale"
+                  ],
+                  "prealables": "Composition représentative"
+                },
+                {
+                  "docCode": "3.2.1.5",
+                  "name": "Mise à jour du Manuel de procédures",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Manuel de procédures"
+                  ],
+                  "responsables": [
+                    "Comité mise à jour du manuel"
+                  ],
+                  "prealables": "Disponibilité et compliance"
+                },
+                {
+                  "docCode": "3.2.1.6",
+                  "name": "Planification des audits",
+                  "quarters": [
+                    1
+                  ],
+                  "livrables": [
+                    "Planning d'audit"
+                  ],
+                  "responsables": [
+                    "Contrôle interne"
+                  ],
+                  "prealables": "Validation par le DG"
+                },
+                {
+                  "docCode": "3.2.1.7",
+                  "name": "Audit des processus",
+                  "quarters": [
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapports d'audit"
+                  ],
+                  "responsables": [
+                    "Contrôle interne"
+                  ],
+                  "prealables": "Etendueà auditer et délais"
+                },
+                {
+                  "docCode": "3.2.1.8",
+                  "name": "Cartographie des risques",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Plan de mitigation"
+                  ],
+                  "responsables": [
+                    "Contrôle interne"
+                  ],
+                  "prealables": "Plans de mitigation"
+                },
+                {
+                  "docCode": "3.2.1.9",
+                  "name": "Elaboration d'un manuel de contrôle interne",
+                  "quarters": [
+                    4
+                  ],
+                  "livrables": [
+                    "Manuel de contrôle interne"
+                  ],
+                  "responsables": [
+                    "Contrôle interne"
+                  ],
+                  "prealables": "Conformité"
+                }
+              ]
+            },
+            {
+              "code": "3.2.2",
+              "statement": "Le management de la performance est initié",
+              "iov": "Management par objectif retenu officiellement (Note de service), système de primes défini et tous les agents notés en fin d'année",
+              "activities": [
+                {
+                  "docCode": "3.2.2.1",
+                  "name": "Adoption du management par objectifs",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Compte rendu de la réunion de lancement"
+                  ],
+                  "responsables": [
+                    "Direction générale"
+                  ],
+                  "prealables": "Logique d'intervention comprise et organisation améliorée"
+                },
+                {
+                  "docCode": "3.2.2.2",
+                  "name": "Initiation en management de projets, définition des rôles (planning, SSE) et déploiement de solutions digitales",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "Rapport de formation"
+                  ],
+                  "responsables": [
+                    "PMO"
+                  ],
+                  "prealables": "Cadre clair et défini"
+                },
+                {
+                  "docCode": "3.2.2.3",
+                  "name": "Elaboration TdB et reporting",
+                  "quarters": [
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Tableau de bord"
+                  ],
+                  "responsables": [
+                    "Contrôle interne et PMO"
+                  ],
+                  "prealables": "Indicateurs bien choisis"
+                },
+                {
+                  "docCode": "3.2.2.4",
+                  "name": "Mise en œuvre d'un système d'intéressement",
+                  "quarters": [
+                    4
+                  ],
+                  "livrables": [
+                    "Système d'attribution de primes"
+                  ],
+                  "responsables": [
+                    "RH"
+                  ],
+                  "prealables": "Performance et rentabilité de sprojets"
+                },
+                {
+                  "docCode": "3.2.2.5",
+                  "name": "Reporting sur les RH (capital humain)",
+                  "quarters": [
+                    4
+                  ],
+                  "livrables": [
+                    "Bulletins, Statsitsiques, ..."
+                  ],
+                  "responsables": [
+                    "RH"
+                  ],
+                  "prealables": "Implication du RH"
+                },
+                {
+                  "docCode": "3.2.2.6",
+                  "name": "Organisation d'entretiens annuels entre agents et leurs supérieurs",
+                  "quarters": [
+                    4
+                  ],
+                  "livrables": [
+                    "Evaluations, rapports et conclusions"
+                  ],
+                  "responsables": [
+                    "RH"
+                  ],
+                  "prealables": "Méthode d'évalutaion adoptée et comprise"
+                }
+              ]
+            },
+            {
+              "code": "3.2.3",
+              "statement": "L'organisation s'engage dans un processus de certification (ISO 9001 / 27001).",
+              "iov": "Recrutement d'un consultant pour un début (sensibilisation, ….)",
+              "activities": [
+                {
+                  "docCode": "3.2.3.1",
+                  "name": "Recrutement d'un Consultant pour coacher les équipes dans la certification et la démarche qualité",
+                  "quarters": [
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapports (cadrage, …)"
+                  ],
+                  "responsables": [
+                    "Direction générale"
+                  ],
+                  "prealables": "Volonté"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "3.3",
+          "name": "Assainir, gérer et piloter la performance financière (impôts, gestion vertueuse, fonctionnement, CCA, …)",
+          "results": [
+            {
+              "code": "3.3.1",
+              "statement": "La rentabilité des projets est suivie via un tableau de bord financier rigoureux",
+              "iov": "Marge nette connue sur tous les projets depuis le TdB analytique ; Chiffre d'affaires réalisé vs Budget (Cible : > 4,7 Mds FCFA)",
+              "activities": [
+                {
+                  "docCode": "3.3.1.1",
+                  "name": "Mise en place d'une comptabilité analytique",
+                  "quarters": [
+                    2
+                  ],
+                  "livrables": [
+                    "Tableau de bord analytique exploité"
+                  ],
+                  "responsables": [
+                    "DAF"
+                  ],
+                  "prealables": "Maîtrise du processus"
+                },
+                {
+                  "docCode": "3.3.1.2",
+                  "name": "Suivi rigoureux de la facturation des projets (CDC, minsitères, ...) et recouvrement.",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapports (TdB financier) et écart de moins de 20% par rapport au CA prévu"
+                  ],
+                  "responsables": [
+                    "DAF"
+                  ],
+                  "prealables": "Recouvrement effectif"
+                }
+              ]
+            },
+            {
+              "code": "3.3.2",
+              "statement": "Les états financiers sont arrêtés et les états prévisionnels votés dans les délais",
+              "iov": "Les états financiers de 2025 sont arrêtés par le CA avant le 30 avril 2026 et approuvés par l'AG avant fin juin 2026 ; Le budget 2027 est voté avant la fin de l'année",
+              "activities": [
+                {
+                  "docCode": "3.3.2.1",
+                  "name": "Elaboration des états financiers 2025",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Etats financiers 2025"
+                  ],
+                  "responsables": [
+                    "DAF"
+                  ],
+                  "prealables": "Respect des délais"
+                },
+                {
+                  "docCode": "3.3.2.2",
+                  "name": "Rapport CAC et rapport de gestion 2025",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Rapport du CAC",
+                    "Rapport de gestion"
+                  ],
+                  "responsables": [
+                    "DAF",
+                    "CAC"
+                  ],
+                  "prealables": "Respect des délais"
+                },
+                {
+                  "docCode": "3.3.2.3",
+                  "name": "Arrêté des états financiers 2025 par CA et approbation par l'AG",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Résolutions et PV des réunion du CA et de l'AG"
+                  ],
+                  "responsables": [
+                    "DG"
+                  ],
+                  "prealables": "CA réuni et les états financiers arrêtés"
+                },
+                {
+                  "docCode": "3.3.2.4",
+                  "name": "Elaboration des orientations et du cadrage budgétaire",
+                  "quarters": [
+                    4
+                  ],
+                  "livrables": [
+                    "Note de cadrage budgétaire"
+                  ],
+                  "responsables": [
+                    "Direction générale"
+                  ],
+                  "prealables": "Evaluation déjà faite et PDS mis à jour"
+                },
+                {
+                  "docCode": "3.3.2.5",
+                  "name": "Evaluation du plan d'actions 2025 et élaboration de la situation financière",
+                  "quarters": [
+                    4
+                  ],
+                  "livrables": [
+                    "Rapport d'activités 2026"
+                  ],
+                  "responsables": [
+                    "DGA",
+                    "DAF",
+                    "Directeurs"
+                  ],
+                  "prealables": "Reporting efficace"
+                },
+                {
+                  "docCode": "3.3.2.6",
+                  "name": "Elaboration du PTBA 2027",
+                  "quarters": [
+                    4
+                  ],
+                  "livrables": [
+                    "Projet de PTBA 2027"
+                  ],
+                  "responsables": [
+                    "DGA",
+                    "Directeurs",
+                    "CT"
+                  ],
+                  "prealables": "Inclusion et maîtrise des orientaions et objectifs"
+                },
+                {
+                  "docCode": "3.3.2.7",
+                  "name": "Vote du budget 2027",
+                  "quarters": [
+                    4
+                  ],
+                  "livrables": [
+                    "Budget voté et résolution du CA"
+                  ],
+                  "responsables": [
+                    "Direction générale",
+                    "DAF"
+                  ],
+                  "prealables": "CA réuni à temps"
+                }
+              ]
+            },
+            {
+              "code": "3.3.3",
+              "statement": "Les charges sont optimisées et le budget bien suivi",
+              "iov": "Écart budgétaire < 5% pour les charges",
+              "activities": [
+                {
+                  "docCode": "3.3.2.1",
+                  "name": "Mise en place d'un contrôle budgétaire mensuel pour maîtriser les charges d'exploitation.",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapports"
+                  ],
+                  "responsables": [
+                    "Contrôle interne",
+                    "DAF"
+                  ],
+                  "prealables": "Méthode de budgétisation affinée"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "4",
+      "name": "Renforcement de la notoriété et de la visibilité",
+      "objectives": [
+        {
+          "code": "4.1",
+          "name": "Positionner le label \"SYNAPSYS\" comme Tiers de confiance aux niveaux de la CDC, au Sénégal et hors du territoire",
+          "results": [
+            {
+              "code": "4.1.1",
+              "statement": "Les produits et le label Synapsys sont protégés (Protetcion et.ou Propriété Intellectuelle) et aussi, l'offre standardidsée",
+              "iov": "Produits (Sylab, IdXchange, …) enregistrés à la Sodav et déposé auprès de l'Aspit (pour OAPI) ; Catalogue des produits, services et solutions publié",
+              "activities": [
+                {
+                  "docCode": "4.1.1.1",
+                  "name": "Enregistrement des produits à la SODAV",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "N° d'enregistrement"
+                  ],
+                  "responsables": [
+                    "DGA"
+                  ],
+                  "prealables": "Enregistrement au nom de la CDC ou de la filiale"
+                },
+                {
+                  "docCode": "4.1.1.2",
+                  "name": "Dépôt auprès de l'ASPIT (OAPI) et suivi",
+                  "quarters": [
+                    1,
+                    2
+                  ],
+                  "livrables": [
+                    "Attestation de dépôt pour obtention du certificat intellectuel"
+                  ],
+                  "responsables": [
+                    "DGA"
+                  ],
+                  "prealables": "Paiements effectifs"
+                },
+                {
+                  "docCode": "4.1.1.3",
+                  "name": "Structuration de l'offre de SYNAPSYS",
+                  "quarters": [
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Catalogue des produits, services et solutions"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Produits et services stratifiés"
+                }
+              ]
+            },
+            {
+              "code": "4.1.2",
+              "statement": "Synapsys est visible dans les grands évènements tech (ID4Africa, AfricaTech, InCyber, SIPEN, ...) et particpe à des missions et visites",
+              "iov": "Participation active à au moins 3 évènements",
+              "activities": [
+                {
+                  "docCode": "4.1.2.1",
+                  "name": "Participation à des forums, salons et assimilés",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapports de missions des participants"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Participation avec un impact notoire et évaluable"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "4.2",
+          "name": "Diffuser l'expertise par le contenu (Thought Leadership).",
+          "results": [
+            {
+              "code": "4.2.1",
+              "statement": "Des Livres Blancs et études sectorielles sont publiés.",
+              "iov": "Téléchargements par au moins 100 personnes",
+              "activities": [
+                {
+                  "docCode": "4.2.1.1",
+                  "name": "Rédaction et publication de 3 livres-blancs sur le numérique en Afrique.",
+                  "quarters": [
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "3 livres-blancs publiés"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Sujet et rédaction des livres-blancs"
+                }
+              ]
+            },
+            {
+              "code": "4.2.2",
+              "statement": "Des wébinaires enrichissants sont organisés",
+              "iov": "Taux d'engagement sur les réseaux sociaux (Fréquentation moyenne des wébinaires supérieure à 100 internautes)",
+              "activities": [
+                {
+                  "docCode": "4.2.2.1",
+                  "name": "Animation des réseaux sociaux",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapport sur l'engagement par compte de réseau social"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Stratégie de trappes"
+                },
+                {
+                  "docCode": "4.2.2.2",
+                  "name": "Organisation de webinaires sur des sujets d'actualité",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapport sur la fréquentation des webinaires"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Mobilisation des participants"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "4.3",
+          "name": "Animer la communauté digitale.",
+          "results": [
+            {
+              "code": "4.3.1",
+              "statement": "Le site web et les réseaux socieux font l'objet de campagnes digitales",
+              "iov": "Amélioration du taux d'engagement sur les réseaux sociaux (à plus de 1000% sur certains)",
+              "activities": [
+                {
+                  "docCode": "4.3.1.1",
+                  "name": "Campagnes de marketing digital.",
+                  "quarters": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapport sur l'engagement global"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Engagement et boost"
+                }
+              ]
+            },
+            {
+              "code": "4.3.2",
+              "statement": "Les informations (actualité de Synapsys, produits, réalisations, ...) sont relayées sur les plateformes digitales du Groupe et des partenaires",
+              "iov": "Au moins 5% de contacts reçus proviennent de canaux autres que ceux de Synapsys",
+              "activities": [
+                {
+                  "docCode": "4.3.2.&",
+                  "name": "Publications de l'actualité de SYNAPSYS à travers les sites du Groupe et de certains partenaires",
+                  "quarters": [
+                    2,
+                    3,
+                    4
+                  ],
+                  "livrables": [
+                    "Rapport de publications et enquêtes sur les clients et prospects de SYNAPSYS"
+                  ],
+                  "responsables": [
+                    "DDP"
+                  ],
+                  "prealables": "Relations avec les équipes de la com dans le Groupe"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

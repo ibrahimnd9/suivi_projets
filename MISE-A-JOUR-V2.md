@@ -510,8 +510,20 @@ créée dans l'ordre avec codes générés (REC-02), activité sans résultat re
 exercice refusée, trimestres déduits, réordonnancement et renumérotation, duplication et seconde
 duplication refusée, reprise affichée, revue de l'étape 9.
 
-Après déploiement : ouvrir chaque exercice, reclasser les activités « À classer », puis charger la
-structure officielle du PTBA 2026.
+**Structure officielle du PTBA 2026** (document « PTBA 2026 SYNAPSYS – v27022026 – VF ») : extraite
+du PDF dans `prisma/data/ptba-2026.json` (4 axes, 13 objectifs, 30 résultats, 30 IOV, 116 activités
+avec livrables, trimestres, responsables et préalables) et chargée une seule fois au déploiement dans
+l'exercice 2026. Les codes produits sont ceux du document ; deux numéros erronés du document sont
+corrigés et gardés comme ancien code (3.3.2.1 → 3.3.3.1, 4.3.2.& → 4.3.2.1). Une activité déjà saisie
+avec le même intitulé est rattachée à sa place officielle, avec son exécution, au lieu d'être
+dupliquée. Les trimestres donnent la période ; la direction pilote est retrouvée quand le responsable
+du document correspond au code ou au nom d'une direction ; livrables, responsables et préalables sont
+recopiés dans la description en attendant les champs du lot P2. Les axes vides repris de l'ancien
+plan sont retirés.
+
+Après déploiement : reclasser les activités restées « À classer » (ou les supprimer si elles font
+doublon), désigner le responsable principal et la direction pilote de chaque activité (signalés par
+la revue de l'assistant), puis renseigner les valeurs de référence et cibles chiffrées des IOV.
 
 ## Ce qui a été livré au lot 6g — administration, formation et IA
 
