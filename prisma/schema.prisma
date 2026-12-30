@@ -129,7 +129,14 @@ model User {
   resultsOwned     ExpectedResult[]
   ptbaActivitiesOwned PtbaActivity[]    @relation("PtbaActivityOwner")
   ptbaIndicatorsOwned PtbaIndicator[]   @relation("PtbaIndicatorOwner")
-  ptbaParticipations  PtbaParticipant[]
+  ptbaRoles             PtbaActivityRole[] @relation("PtbaRoleUser")
+  ptbaRolesAssigned     PtbaActivityRole[] @relation("PtbaRoleAssignedBy")
+  ptbaDeliverablesProduced  PtbaDeliverable[] @relation("PtbaDeliverableProducer")
+  ptbaDeliverablesToValidate PtbaDeliverable[] @relation("PtbaDeliverableValidator")
+  ptbaDeliverablesSubmitted PtbaDeliverable[] @relation("PtbaDeliverableSubmitter")
+  ptbaDeliverablesValidated PtbaDeliverable[] @relation("PtbaDeliverableValidatedBy")
+  ptbaPrerequisitesOwned PtbaPrerequisite[] @relation("PtbaPrerequisiteOwner")
+  ptbaBudgetUpdates     PtbaActivity[]     @relation("PtbaSpendingUpdatedBy")
   deliverablesOwned Deliverable[]
   documentsUploaded Document[]
   meetingsCreated  Meeting[]
@@ -236,6 +243,12 @@ enum RefKind {
   DOCUMENT_CATEGORY
   FUNDING_SOURCE
   STRATEGIC_AXIS
+  /// Natures du budget des activités PTBA (lot P2)
+  PTBA_BUDGET_NATURE
+  /// Types de livrables d'activité PTBA
+  PTBA_DELIVERABLE_TYPE
+  /// Catégories de préalables d'activité PTBA
+  PTBA_PREREQUISITE_CATEGORY
 }
 
 /// Listes de valeurs gérées par l'administrateur, sans modification du code.
@@ -268,6 +281,9 @@ model RefItem {
   axesLinked               StrategicAxis[] @relation("AxisRefItem")
   ptbaActivitiesByPriority PtbaActivity[]  @relation("PtbaActivityPriority")
   ptbaObjectivesByPriority PtbaObjective[] @relation("PtbaObjectivePriority")
+  ptbaBudgetLines          PtbaBudgetLine[]
+  ptbaDeliverablesByType   PtbaDeliverable[] @relation("PtbaDeliverableType")
+  ptbaPrerequisitesByCategory PtbaPrerequisite[] @relation("PtbaPrerequisiteCategory")
   projectsByType     Project[] @relation("ProjectType")
   projectsByCategory Project[] @relation("ProjectCategory")
   projectsByPriority Project[] @relation("ProjectPriority")
@@ -1587,22 +1603,25 @@ model PtbaActivity {
   q3 Boolean @default(false)
   q4 Boolean @default(false)
 
-  // Budget prévu par nature
-  budgetHr         Decimal @default(0) @db.Decimal(16, 2)
-  budgetServices   Decimal @default(0) @db.Decimal(16, 2)
-  budgetInvestment Decimal @default(0) @db.Decimal(16, 2)
-  budgetOperating  Decimal @default(0) @db.Decimal(16, 2)
-  // Budget exécuté
+  // Budget prévu : lignes par nature (PtbaBudgetLine). Budget exécuté hors projets :
   committed Decimal @default(0) @db.Decimal(16, 2)
   paid      Decimal @default(0) @db.Decimal(16, 2)
+  /// Source des montants engagés et payés hors projets (lot P2, § 8.2)
+  spendingSource      String?
+  spendingUpdatedAt   DateTime?
+  spendingUpdatedById String?
+  spendingUpdatedBy   User?     @relation("PtbaSpendingUpdatedBy", fields: [spendingUpdatedById], references: [id], onDelete: SetNull)
 
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  participants PtbaParticipant[]
   projectLinks PtbaProjectLink[]
   indicators   PtbaActivityIndicator[]
+  roles         PtbaActivityRole[]
+  budgetLines   PtbaBudgetLine[]
+  deliverables  PtbaDeliverable[]
+  prerequisites PtbaPrerequisite[]
 
   @@unique([yearId, code])
   @@index([ptbaResultId, rank])
@@ -1611,15 +1630,129 @@ model PtbaActivity {
   @@index([ownerId])
 }
 
-model PtbaParticipant {
-  id         String       @id @default(cuid())
-  activityId String
-  activity   PtbaActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
-  userId     String
-  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+/// Rôle d'une personne sur une activité (lot P2, § 6.9), distinct de son profil permanent.
+/// Un rôle en cours n'a pas de date de fin ; un remplacement clôt le rôle précédent : l'historique reste.
+enum PtbaRole {
+  PRINCIPAL
+  SECONDAIRE
+  SUPERVISEUR
+  VALIDATEUR
+  PARTICIPANT
+}
 
-  @@unique([activityId, userId])
-  @@index([userId])
+model PtbaActivityRole {
+  id           String       @id @default(cuid())
+  activityId   String
+  activity     PtbaActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User         @relation("PtbaRoleUser", fields: [userId], references: [id], onDelete: Restrict)
+  role         PtbaRole
+  startDate    DateTime     @db.Date
+  endDate      DateTime?    @db.Date
+  /// Motif de fin (remplacement, départ, réaffectation…)
+  endReason    String?
+  assignedById String?
+  assignedBy   User?        @relation("PtbaRoleAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime     @default(now())
+
+  @@index([activityId, role, endDate])
+  @@index([userId, endDate])
+}
+
+/// Budget prévu d'une activité pour une nature (liste administrable), ventilation trimestrielle facultative.
+model PtbaBudgetLine {
+  id          String       @id @default(cuid())
+  activityId  String
+  activity    PtbaActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  natureId    String
+  nature      RefItem      @relation(fields: [natureId], references: [id], onDelete: Restrict)
+  planned     Decimal      @default(0) @db.Decimal(16, 2)
+  q1          Decimal?     @db.Decimal(16, 2)
+  q2          Decimal?     @db.Decimal(16, 2)
+  q3          Decimal?     @db.Decimal(16, 2)
+  q4          Decimal?     @db.Decimal(16, 2)
+  /// Source du montant (budget voté, arbitrage, estimation…)
+  source      String?
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([activityId, natureId])
+}
+
+enum PtbaDeliverableStatus {
+  A_PRODUIRE
+  SOUMIS
+  A_CORRIGER
+  VALIDE
+}
+
+/// Livrable d'une activité PTBA (§ 6.7), avec preuve (fichier ou lien) et validation par un tiers.
+model PtbaDeliverable {
+  id            String                @id @default(cuid())
+  activityId    String
+  activity      PtbaActivity          @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  rank          Int                   @default(0)
+  title         String
+  description   String?
+  typeId        String?
+  type          RefItem?              @relation("PtbaDeliverableType", fields: [typeId], references: [id], onDelete: SetNull)
+  mandatory     Boolean               @default(true)
+  plannedDate   DateTime?             @db.Date
+  actualDate    DateTime?             @db.Date
+  producerId    String?
+  producer      User?                 @relation("PtbaDeliverableProducer", fields: [producerId], references: [id], onDelete: SetNull)
+  validatorId   String?
+  validator     User?                 @relation("PtbaDeliverableValidator", fields: [validatorId], references: [id], onDelete: SetNull)
+  status        PtbaDeliverableStatus @default(A_PRODUIRE)
+  comment       String?
+  // Preuve : fichier stocké et/ou lien
+  link          String?
+  fileName      String?
+  mimeType      String?
+  size          Int?
+  storageKey    String?
+  submittedAt   DateTime?
+  submittedById String?
+  submittedBy   User?                 @relation("PtbaDeliverableSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  validatedAt   DateTime?
+  validatedById String?
+  validatedBy   User?                 @relation("PtbaDeliverableValidatedBy", fields: [validatedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([activityId, rank])
+}
+
+enum PtbaPrerequisiteStatus {
+  A_LEVER
+  EN_COURS
+  LEVE
+  ABANDONNE
+}
+
+/// Préalable d'une activité PTBA (§ 6.10). Bloquant et non levé, il signale un risque.
+model PtbaPrerequisite {
+  id           String                 @id @default(cuid())
+  activityId   String
+  activity     PtbaActivity           @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  rank         Int                    @default(0)
+  description  String
+  /// Vide pour un préalable repris d'un document : « à catégoriser »
+  categoryId   String?
+  category     RefItem?               @relation("PtbaPrerequisiteCategory", fields: [categoryId], references: [id], onDelete: SetNull)
+  blocking     Boolean                @default(false)
+  ownerId      String?
+  owner        User?                  @relation("PtbaPrerequisiteOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  expectedDate DateTime?              @db.Date
+  status       PtbaPrerequisiteStatus @default(A_LEVER)
+  comment      String?
+  fileName     String?
+  mimeType     String?
+  size         Int?
+  storageKey   String?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  @@index([activityId, rank])
 }
 
 /// Correspondance activité PTBA ↔ projet, avec part de contribution

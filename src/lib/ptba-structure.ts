@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { activityAtRisk } from "@/lib/ptba";
 import type { Prisma } from "@/generated/prisma/client";
 import type { PtbaYearStatus } from "@/generated/prisma/enums";
 
@@ -135,6 +136,9 @@ export async function loadStructure(yearId: string) {
                   owner: true,
                   direction: true,
                   projectLinks: { include: { project: { select: { progress: true } } } },
+                  budgetLines: { select: { planned: true } },
+                  prerequisites: { select: { blocking: true, status: true, expectedDate: true } },
+                  _count: { select: { deliverables: true } },
                 },
               },
             },
@@ -221,6 +225,16 @@ export function reviewStructure(
             (activity.startDate < year.startDate || activity.endDate > year.endDate)
           ) {
             issues.push({ level: "bloquant", message: `Activité ${activity.code} : dates hors de l’exercice.`, href: `/ptba/${activity.id}` });
+          }
+          if (activity.owner && !activity.owner.active) {
+            issues.push({
+              level: "bloquant",
+              message: `Activité ${activity.code} : le responsable principal (${activity.owner.firstName} ${activity.owner.lastName}) a un compte désactivé, à réaffecter.`,
+              href: `/ptba/${activity.id}`,
+            });
+          }
+          if (activityAtRisk(activity)) {
+            issues.push({ level: "attention", message: `Activité ${activity.code} : préalable bloquant non levé.`, href: `/ptba/${activity.id}` });
           }
         }
       }

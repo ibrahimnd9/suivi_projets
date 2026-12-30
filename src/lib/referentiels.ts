@@ -15,6 +15,9 @@ export const REF_KINDS: { kind: RefKind; slug: string; label: string; descriptio
   { kind: "RISK_CATEGORY", slug: "categories-risque", label: "Catégories de risque", description: "Classement des risques et problèmes." },
   { kind: "KPI_TYPE", slug: "types-kpi", label: "Types de KPI", description: "Nature des indicateurs de performance." },
   { kind: "DOCUMENT_CATEGORY", slug: "categories-document", label: "Catégories de document", description: "Classement de l’espace documentaire." },
+  { kind: "PTBA_BUDGET_NATURE", slug: "natures-budget-ptba", label: "Natures de budget PTBA", description: "Ventilation du budget prévu des activités PTBA." },
+  { kind: "PTBA_DELIVERABLE_TYPE", slug: "types-livrable-ptba", label: "Types de livrable PTBA", description: "Nature des livrables attendus des activités PTBA." },
+  { kind: "PTBA_PREREQUISITE_CATEGORY", slug: "categories-prealable-ptba", label: "Catégories de préalable PTBA", description: "Décision, budget, ressource humaine, partenaire… pour les préalables des activités." },
 ];
 
 export const refKindBySlug = (slug: string) => REF_KINDS.find((k) => k.slug === slug);

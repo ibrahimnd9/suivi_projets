@@ -1,4 +1,11 @@
-import type { PtbaActivityStatus, PtbaYearStatus, StrategicStatus } from "@/generated/prisma/enums";
+import type {
+  PtbaActivityStatus,
+  PtbaDeliverableStatus,
+  PtbaPrerequisiteStatus,
+  PtbaRole,
+  PtbaYearStatus,
+  StrategicStatus,
+} from "@/generated/prisma/enums";
 
 /** Libellés partagés entre le serveur et les composants clients. */
 export const STRATEGIC_STATUS_LABELS: Record<StrategicStatus, string> = {
@@ -66,3 +73,44 @@ export const QUARTERS = [
   { key: "q3", label: "T3" },
   { key: "q4", label: "T4" },
 ] as const;
+
+// ─── Exécution des activités PTBA (lot P2) ──────────────────────────────────
+
+export const PTBA_ROLE_LABELS: Record<PtbaRole, string> = {
+  PRINCIPAL: "Responsable principal",
+  SECONDAIRE: "Responsable secondaire",
+  SUPERVISEUR: "Superviseur",
+  VALIDATEUR: "Validateur",
+  PARTICIPANT: "Participant",
+};
+
+/** Rôles tenus par une seule personne à la fois ; les participants peuvent être plusieurs. */
+export const PTBA_SINGLE_ROLES: PtbaRole[] = ["PRINCIPAL", "SECONDAIRE", "SUPERVISEUR", "VALIDATEUR"];
+
+export const PTBA_DELIVERABLE_STATUS_LABELS: Record<PtbaDeliverableStatus, string> = {
+  A_PRODUIRE: "À produire",
+  SOUMIS: "Soumis",
+  A_CORRIGER: "À corriger",
+  VALIDE: "Validé",
+};
+
+export const PTBA_DELIVERABLE_STATUS_TONES: Record<PtbaDeliverableStatus, "zinc" | "brand" | "amber" | "green"> = {
+  A_PRODUIRE: "zinc",
+  SOUMIS: "brand",
+  A_CORRIGER: "amber",
+  VALIDE: "green",
+};
+
+export const PTBA_PREREQUISITE_STATUS_LABELS: Record<PtbaPrerequisiteStatus, string> = {
+  A_LEVER: "À lever",
+  EN_COURS: "En cours",
+  LEVE: "Levé",
+  ABANDONNE: "Sans objet",
+};
+
+export const PTBA_PREREQUISITE_STATUS_TONES: Record<PtbaPrerequisiteStatus, "zinc" | "brand" | "green"> = {
+  A_LEVER: "zinc",
+  EN_COURS: "brand",
+  LEVE: "green",
+  ABANDONNE: "zinc",
+};

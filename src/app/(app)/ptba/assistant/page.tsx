@@ -3,7 +3,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
-import { defaultPtbaYear, plannedBudget } from "@/lib/ptba";
+import { activityAtRisk, defaultPtbaYear, plannedBudget } from "@/lib/ptba";
 import { loadStructure, reviewStructure, selectableResults, structureLocked, type Structure } from "@/lib/ptba-structure";
 import { EmptyState, PageHeader, formatAmount } from "@/components/ui";
 import { ActivityForm } from "../activity-form";
@@ -227,8 +227,8 @@ export default async function PtbaAssistantPage({ searchParams }: PageProps<"/pt
         {step === 7 && (
           <>
             <p className="mb-4 text-sm text-zinc-600">
-              Pour chaque activité : participants et budget prévu par nature. Les livrables, préalables et rôles détaillés
-              (responsable secondaire, superviseur, validateur) arrivent avec le lot P2.
+              Pour chaque activité, depuis sa fiche : rôles (secondaire, superviseur, validateur, participants), livrables
+              attendus, préalables et budget prévu par nature.
             </p>
             <ExecutionTable activities={activities} />
           </>
@@ -306,7 +306,7 @@ function ExecutionTable({ activities }: { activities: Structure[number]["objecti
   return (
     <div className="overflow-x-auto">
       <table className="data-table">
-        <thead><tr><th>Activité</th><th>Responsable</th><th>Budget prévu</th><th /></tr></thead>
+        <thead><tr><th>Activité</th><th>Responsable</th><th>Livrables</th><th>Préalables</th><th>Budget prévu</th><th /></tr></thead>
         <tbody>
           {activities.map((a) => {
             const budget = plannedBudget(a);
@@ -314,6 +314,11 @@ function ExecutionTable({ activities }: { activities: Structure[number]["objecti
               <tr key={a.id}>
                 <td><span className="mr-2 font-mono text-xs text-brand-700">{a.code}</span>{a.name}</td>
                 <td>{a.owner ? displayName(a.owner) : <span className="text-amber-700">à désigner</span>}</td>
+                <td className={a._count.deliverables > 0 ? "" : "text-amber-700"}>{a._count.deliverables || "aucun"}</td>
+                <td>
+                  {a.prerequisites.length || "—"}
+                  {activityAtRisk(a) && <span className="ml-1 text-xs text-red-600">risque</span>}
+                </td>
                 <td className={budget > 0 ? "" : "text-amber-700"}>{budget > 0 ? formatAmount(budget) : "non renseigné"}</td>
                 <td><Link href={`/ptba/${a.id}`} className="text-xs text-brand-700 hover:underline">Compléter</Link></td>
               </tr>

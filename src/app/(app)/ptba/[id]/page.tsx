@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { can, canEditProject } from "@/lib/auth/permissions";
-import { activityBudget, activityInclude, computeActivityProgress, imputedAmounts, isActivityLate } from "@/lib/ptba";
+import { activityAtRisk, activityBudget, activityInclude, computeActivityProgress, imputedAmounts, isActivityLate, prerequisiteAtRisk } from "@/lib/ptba";
+import { canManageExecution, canReviewDeliverable, canSubmitDeliverable, canUpdatePrerequisite } from "@/lib/ptba-execution";
+import { BudgetForm, BudgetLinesTable, DeliverablesSection, PrerequisitesSection, RolesSection } from "./execution";
 import { visibleProjectsWhere } from "@/lib/projects";
 import { recordView } from "@/lib/audit";
 import { ActionForm } from "@/components/action-form";
@@ -42,6 +44,28 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
   const progress = computeActivityProgress(activity);
   const budget = activityBudget(activity);
   const late = isActivityLate(activity, now);
+  const atRisk = activityAtRisk(activity, now);
+  const canManage = canManageExecution(user, activity.roles);
+
+  const person = { select: { id: true, firstName: true, lastName: true, active: true } } as const;
+  const [roles, deliverables, prerequisites, refs] = await Promise.all([
+    db.ptbaActivityRole.findMany({
+      where: { activityId: id },
+      orderBy: [{ endDate: { sort: "desc", nulls: "first" } }, { startDate: "desc" }],
+      include: { user: person, assignedBy: person },
+    }),
+    db.ptbaDeliverable.findMany({
+      where: { activityId: id },
+      orderBy: { rank: "asc" },
+      include: { type: true, producer: person, validator: person, submittedBy: person, validatedBy: person },
+    }),
+    db.ptbaPrerequisite.findMany({ where: { activityId: id }, orderBy: { rank: "asc" }, include: { category: true, owner: person } }),
+    db.refItem.findMany({
+      where: { kind: { in: ["PTBA_BUDGET_NATURE", "PTBA_DELIVERABLE_TYPE", "PTBA_PREREQUISITE_CATEGORY"] } },
+      orderBy: { sortOrder: "asc" },
+    }),
+  ]);
+  const refOptions = (kind: string) => refs.filter((r) => r.kind === kind).map((r) => ({ id: r.id, label: r.label, active: r.active }));
 
   const [structure, people, directions, priorities, history, visibleProjects, yearShares] = await Promise.all([
     loadStructure(activity.yearId),
@@ -67,12 +91,6 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
     .map((p) => ({ ...p, remaining: Math.max(0, 100 - (usedShare.get(p.id) ?? 0)) }))
     .filter((p) => p.remaining > 0);
 
-  const natures: [string, number][] = [
-    ["Ressources humaines", Number(activity.budgetHr)],
-    ["Prestations", Number(activity.budgetServices)],
-    ["Investissements", Number(activity.budgetInvestment)],
-    ["Fonctionnement", Number(activity.budgetOperating)],
-  ];
 
   return (
     <>
@@ -86,6 +104,7 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
         <Badge tone={PTBA_ACTIVITY_STATUS_TONES[activity.status]}>{PTBA_ACTIVITY_STATUS_LABELS[activity.status]}</Badge>
         {activity.priority && <RefBadge item={activity.priority} />}
         {late && <Badge tone="red">En retard</Badge>}
+        {atRisk && <Badge tone="red">Préalable bloquant non levé</Badge>}
         <span className="text-sm text-zinc-500">
           {formatDate(activity.startDate)} → {formatDate(activity.endDate)}
           {activity.direction && ` · ${activity.direction.name}`}
@@ -113,7 +132,7 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
                 ["Objectif", activity.ptbaResult ? `${activity.ptbaResult.objective.code} — ${activity.ptbaResult.objective.name}` : "—"],
                 ["Résultat attendu", activity.ptbaResult ? `${activity.ptbaResult.code} — ${activity.ptbaResult.statement}` : "Non rattachée"],
                 ["IOV contributifs", activity.indicators.map((i) => `${i.indicator.code} — ${i.indicator.name}`).join(" ; ") || "—"],
-                ["Responsable", activity.owner ? displayName(activity.owner) : "—"],
+                ["Responsable principal", activity.owner ? `${displayName(activity.owner)}${activity.owner.active ? "" : " (compte désactivé)"}` : "—"],
                 ["Direction", activity.direction?.name ?? "—"],
                 ["Trimestres", QUARTERS.filter((q) => activity[q.key]).map((q) => q.label).join(", ") || "—"],
                 ...(activity.legacyCode ? [["Ancien code", activity.legacyCode]] : []),
@@ -124,11 +143,6 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
                 </div>
               ))}
             </dl>
-            {activity.participants.length > 0 && (
-              <p className="mt-3 text-sm text-zinc-600">
-                Participants : {activity.participants.map((p) => displayName(p.user)).join(", ")}
-              </p>
-            )}
           </section>
 
           <section className="card p-6">
@@ -150,18 +164,23 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
                 ["Prévu", formatAmount(budget.planned)],
                 ["Engagé", formatAmount(budget.committed)],
                 ["Consommé", formatAmount(budget.paid)],
-                ["Solde", formatAmount(budget.balance)],
+                ["Solde", formatAmount(budget.variance)],
               ].map(([label, value]) => (
                 <div key={label}>
-                  <p className="text-sm text-zinc-500">{label}</p>
-                  <p className={`text-lg font-bold ${label === "Solde" && budget.balance < 0 ? "text-red-600" : "text-brand-700"}`}>{value}</p>
+                  <p className="text-sm text-zinc-500">{label}{label === "Solde" && <span className="text-xs"> (prévu − consommé)</span>}</p>
+                  <p className={`text-lg font-bold ${label === "Solde" && budget.variance < 0 ? "text-red-600" : "text-brand-700"}`}>{value}</p>
                 </div>
               ))}
             </div>
             <div className="mt-4">
               <p className="mb-1 text-xs text-zinc-500">Taux d’exécution budgétaire (consommé / prévu)</p>
-              <ProgressBar value={budget.executionRate} />
+              {budget.executionRate === null ? (
+                <p className="text-sm font-medium text-zinc-500">Non calculable : aucun budget prévu.</p>
+              ) : (
+                <ProgressBar value={budget.executionRate} />
+              )}
             </div>
+            <p className="mt-2 text-xs text-zinc-500">Disponible après engagements : {formatAmount(budget.balance)}.</p>
             {budget.balance < 0 && (
               <p className="mt-2 text-sm text-red-600">Dépassement : les engagements et dépenses excèdent le budget prévu de l’activité.</p>
             )}
@@ -173,7 +192,14 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
               </thead>
               <tbody>
                 <tr>
-                  <td>Saisie directe (hors projets)</td>
+                  <td>
+                    Saisie directe (hors projets)
+                    {activity.spendingUpdatedAt && (
+                      <p className="text-xs text-zinc-500">
+                        {activity.spendingSource ?? "Source non précisée"} · mis à jour le {formatDate(activity.spendingUpdatedAt)}
+                      </p>
+                    )}
+                  </td>
                   <td>—</td>
                   <td>—</td>
                   <td className="whitespace-nowrap">{formatAmount(budget.directCommitted)}</td>
@@ -209,21 +235,53 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
             )}
 
             <h3 className="mt-5 mb-2 text-sm font-semibold text-brand-800">Prévu par nature de dépense</h3>
-            <table className="data-table">
-              <thead>
-                <tr><th>Nature de dépense</th><th>Montant prévu</th><th>Part</th></tr>
-              </thead>
-              <tbody>
-                {natures.map(([label, value]) => (
-                  <tr key={label}>
-                    <td>{label}</td>
-                    <td className="whitespace-nowrap">{formatAmount(value)}</td>
-                    <td>{budget.planned > 0 ? `${Math.round((value / budget.planned) * 100)} %` : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <BudgetLinesTable natures={refOptions("PTBA_BUDGET_NATURE")} lines={activity.budgetLines} planned={budget.planned} />
+            {editable && (
+              <BudgetForm
+                activityId={activity.id}
+                natures={refOptions("PTBA_BUDGET_NATURE")}
+                lines={activity.budgetLines}
+                committed={activity.committed}
+                paid={activity.paid}
+                spendingSource={activity.spendingSource}
+              />
+            )}
           </section>
+
+          <RolesSection
+            activityId={activity.id}
+            roles={roles}
+            people={people}
+            canManage={canManage}
+            canSetPrincipal={can(user.profile, "ptba.manage")}
+            editable={yearOpen}
+          />
+
+          <DeliverablesSection
+            activityId={activity.id}
+            people={people}
+            types={refOptions("PTBA_DELIVERABLE_TYPE")}
+            canManage={canManage}
+            editable={yearOpen}
+            deliverables={deliverables.map((d) => ({
+              ...d,
+              canSubmit: canSubmitDeliverable(user, activity.roles, d),
+              canReview: canReviewDeliverable(user, activity.roles, d),
+            }))}
+          />
+
+          <PrerequisitesSection
+            activityId={activity.id}
+            people={people}
+            categories={refOptions("PTBA_PREREQUISITE_CATEGORY")}
+            canManage={canManage}
+            editable={yearOpen}
+            prerequisites={prerequisites.map((p) => ({
+              ...p,
+              atRisk: prerequisiteAtRisk(p, activity, now),
+              canUpdate: canUpdatePrerequisite(user, activity.roles, p),
+            }))}
+          />
 
           {editable && (
             <section className="card p-6">
@@ -256,13 +314,6 @@ export default async function PtbaActivityPage({ params }: PageProps<"/ptba/[id]
                   status: activity.status,
                   progressManual: activity.progressManual === null ? null : String(activity.progressManual),
                   progressComment: activity.progressComment,
-                  budgetHr: String(activity.budgetHr),
-                  budgetServices: String(activity.budgetServices),
-                  budgetInvestment: String(activity.budgetInvestment),
-                  budgetOperating: String(activity.budgetOperating),
-                  committed: String(activity.committed),
-                  paid: String(activity.paid),
-                  participants: activity.participants.map((p) => p.userId),
                 }}
               />
               <form action={deleteActivity.bind(null, activity.id)} className="mt-4 border-t border-zinc-100 pt-4">

@@ -27,16 +27,7 @@ export type ActivityValues = {
   status: PtbaActivityStatus;
   progressManual: string | null;
   progressComment: string | null;
-  budgetHr: string;
-  budgetServices: string;
-  budgetInvestment: string;
-  budgetOperating: string;
-  committed: string;
-  paid: string;
-  participants: string[];
 };
-
-const money = (value: string) => Number(value.replace(/\s/g, "").replace(",", ".")) || 0;
 
 export function ActivityForm({
   action,
@@ -67,24 +58,14 @@ export function ActivityForm({
   resetOnSuccess?: boolean;
 }) {
   const { state, action: formAction, onSubmit, pending } = useFormAction(action);
-  const [participants, setParticipants] = useState<string[]>(values?.participants ?? []);
   const [resultId, setResultId] = useState(values?.resultId ?? defaultResultId ?? "");
   const [indicatorIds, setIndicatorIds] = useState<string[]>(values?.indicatorIds ?? []);
   const [dates, setDates] = useState({ start: values?.startDate ?? "", end: values?.endDate ?? "" });
   const quarters = quarterLabels(quartersFromDates(dates.start, dates.end, year));
   const result = results.find((r) => r.id === resultId);
   const groups = [...new Set(results.map((r) => r.group))];
-  const [budget, setBudget] = useState({
-    hr: values?.budgetHr ?? "0",
-    services: values?.budgetServices ?? "0",
-    investment: values?.budgetInvestment ?? "0",
-    operating: values?.budgetOperating ?? "0",
-  });
   const key = resetOnSuccess ? (state?.nonce ?? 0) : "form";
-  const total = money(budget.hr) + money(budget.services) + money(budget.investment) + money(budget.operating);
 
-  const toggle = (id: string) =>
-    setParticipants((current) => (current.includes(id) ? current.filter((v) => v !== id) : [...current, id]));
   const toggleIndicator = (id: string) =>
     setIndicatorIds((current) => (current.includes(id) ? current.filter((v) => v !== id) : [...current, id]));
   const outside = !!dates.start && !!dates.end && (dates.start < bounds.start || dates.end > bounds.end);
@@ -92,7 +73,6 @@ export function ActivityForm({
   return (
     <form action={formAction} onSubmit={onSubmit} className="space-y-5" key={key}>
       <input type="hidden" name="yearId" value={yearId} />
-      <input type="hidden" name="participants" value={participants.join(",")} />
       <input type="hidden" name="indicators" value={indicatorIds.filter((id) => result?.indicators.some((i) => i.id === id)).join(",")} />
 
       <section>
@@ -206,66 +186,10 @@ export function ActivityForm({
               ))}
             </select>
           </div>
-          <div className="sm:col-span-2">
-            <label className="label">Participants</label>
-            <div className="flex max-h-32 flex-wrap gap-x-4 gap-y-2 overflow-y-auto rounded-lg border border-zinc-300 bg-white px-3 py-2">
-              {people.length === 0 && <span className="text-sm text-zinc-500">Aucun utilisateur actif.</span>}
-              {people.map((person) => (
-                <label key={person.id} className="flex items-center gap-2 text-sm text-zinc-700">
-                  <input
-                    type="checkbox"
-                    checked={participants.includes(person.id)}
-                    onChange={() => toggle(person.id)}
-                    className="accent-brand-600"
-                  />
-                  {person.label}
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="border-t border-zinc-100 pt-4">
-        <h3 className="mb-1 text-sm font-semibold text-brand-800">Budget prévu par nature</h3>
-        <p className="mb-3 text-xs text-zinc-500">Total prévu : {total.toLocaleString("fr-FR")} FCFA</p>
-        <div className="grid gap-3 sm:grid-cols-4">
-          {[
-            ["budgetHr", "Ressources humaines", "hr"],
-            ["budgetServices", "Prestations", "services"],
-            ["budgetInvestment", "Investissements", "investment"],
-            ["budgetOperating", "Fonctionnement", "operating"],
-          ].map(([name, label, key]) => (
-            <div key={name}>
-              <label className="label">{label}</label>
-              <input
-                name={name}
-                inputMode="decimal"
-                value={budget[key as keyof typeof budget]}
-                onChange={(e) => setBudget((b) => ({ ...b, [key as string]: e.target.value }))}
-                className="input"
-              />
-              <FieldError state={state} name={name} />
-            </div>
-          ))}
-        </div>
-
-        <h3 className="mt-4 mb-1 text-sm font-semibold text-brand-800">Budget exécuté hors projets</h3>
-        <p className="mb-3 text-xs text-zinc-500">
-          Dépenses portées directement par l’activité. Les engagements et dépenses des projets liés s’y ajoutent
-          automatiquement, au prorata de leur contribution.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="label">Engagé hors projets</label>
-            <input name="committed" inputMode="decimal" defaultValue={values?.committed ?? "0"} className="input" />
-            <FieldError state={state} name="committed" />
-          </div>
-          <div>
-            <label className="label">Payé hors projets</label>
-            <input name="paid" inputMode="decimal" defaultValue={values?.paid ?? "0"} className="input" />
-            <FieldError state={state} name="paid" />
-          </div>
+          <p className="sm:col-span-2 text-xs text-zinc-500">
+            Les autres rôles (secondaire, superviseur, validateur, participants), les livrables, les préalables et le budget
+            par nature se renseignent sur la fiche de l’activité, une fois celle-ci créée.
+          </p>
         </div>
       </section>
 

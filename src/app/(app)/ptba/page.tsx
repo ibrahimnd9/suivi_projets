@@ -4,9 +4,10 @@ import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { visibleProjectsWhere } from "@/lib/projects";
-import { activityBudget, activityInclude, activityOrder, computeActivityProgress, defaultPtbaYear, isActivityLate, ptbaTotals } from "@/lib/ptba";
+import { activityAtRisk, activityBudget, activityInclude, activityOrder, computeActivityProgress, defaultPtbaYear, isActivityLate, ptbaTotals } from "@/lib/ptba";
 import { PTBA_ACTIVITY_STATUS_LABELS, PTBA_ACTIVITY_STATUS_TONES, QUARTERS } from "@/lib/strategy-labels";
 import { loadStructure, selectableResults } from "@/lib/ptba-structure";
+import { inactiveHoldings } from "@/lib/ptba-execution";
 import { Badge, EmptyState, PageHeader, ProgressBar, RefBadge, formatAmount, formatDate } from "@/components/ui";
 import { ActionForm } from "@/components/action-form";
 import { ActivityForm } from "./activity-form";
@@ -57,6 +58,7 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
     ...(projectFilter && { projectLinks: { some: { projectId: projectFilter } } }),
   };
 
+  const holdings = editable ? await inactiveHoldings() : [];
   const [activities, structure, directions, people, priorities, projects, plans] = await Promise.all([
     selected
       ? db.ptbaActivity.findMany({ where, include: activityInclude, orderBy: activityOrder })
@@ -162,7 +164,7 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
                 ["Prévu", formatAmount(totals.budgetPlanned)],
                 ["Engagé", formatAmount(totals.budgetCommitted)],
                 ["Consommé", formatAmount(totals.budgetPaid)],
-                ["Solde", formatAmount(totals.budgetPlanned - totals.budgetCommitted - totals.budgetPaid)],
+                ["Solde (prévu − consommé)", formatAmount(totals.budgetPlanned - totals.budgetPaid)],
               ].map(([label, value]) => (
                 <div key={label}>
                   <p className="text-sm text-zinc-500">{label}</p>
@@ -172,9 +174,14 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
             </div>
             <div className="mt-3">
               <p className="mb-1 text-xs text-zinc-500">Taux d’exécution budgétaire (consommé / prévu)</p>
-              <ProgressBar value={totals.budgetRate} />
+              {totals.budgetRate === null ? (
+                <p className="text-sm font-medium text-zinc-500">Non calculable : aucun budget prévu.</p>
+              ) : (
+                <ProgressBar value={totals.budgetRate} />
+              )}
             </div>
             <p className="mt-2 text-xs text-zinc-500">
+              Disponible après engagements : {formatAmount(totals.budgetPlanned - totals.budgetCommitted - totals.budgetPaid)}.{" "}
               Engagé et consommé additionnent les saisies directes des activités et la part des projets liés, au
               prorata de leur contribution.
             </p>
@@ -234,6 +241,13 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
             <button className="btn btn-secondary">Filtrer</button>
           </form>
 
+          {holdings.length > 0 && (
+            <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+              {holdings.length} compte(s) désactivé(s) tiennent encore des rôles, livrables ou préalables PTBA en cours.{" "}
+              <Link href="/ptba/reaffectation" className="font-semibold underline">Réaffecter</Link>
+            </p>
+          )}
+
           {toClassify > 0 && (
             <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
               {toClassify} activité(s) reprise(s) sont à reclasser sous un résultat attendu (axe « À classer »).
@@ -291,6 +305,7 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
                             {activity.name}
                           </Link>
                           <p className="font-mono text-xs text-zinc-400">{activity.code}</p>
+                          {activityAtRisk(activity, now) && <Badge tone="red">Préalable bloquant</Badge>}
                         </td>
                         <td className="text-xs">
                           {activity.ptbaResult && !activity.ptbaResult.objective.axis.unclassified ? (
@@ -304,7 +319,10 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
                             </p>
                           )}
                         </td>
-                        <td className="whitespace-nowrap">{activity.owner ? displayName(activity.owner) : "—"}</td>
+                        <td className="whitespace-nowrap">
+                          {activity.owner ? displayName(activity.owner) : "—"}
+                          {activity.owner && !activity.owner.active && <p className="text-[11px] text-red-600">compte désactivé</p>}
+                        </td>
                         <td className="whitespace-nowrap text-xs">
                           {QUARTERS.filter((quarter) => activity[quarter.key]).map((quarter) => quarter.label).join(" ") || "—"}
                         </td>
@@ -319,7 +337,9 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
                         <td className="whitespace-nowrap">{formatAmount(budget.committed)}</td>
                         <td className={`whitespace-nowrap ${budget.balance < 0 ? "font-semibold text-red-600" : ""}`}>
                           {formatAmount(budget.paid)}
-                          <p className="text-[11px] text-zinc-400">{Math.round(budget.executionRate)} %</p>
+                          <p className="text-[11px] text-zinc-400">
+                            {budget.executionRate === null ? "non calculable" : `${Math.round(budget.executionRate)} %`}
+                          </p>
                         </td>
                         <td>
                           <Badge tone={PTBA_ACTIVITY_STATUS_TONES[activity.status]}>

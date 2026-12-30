@@ -16,6 +16,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a à 6g (livrables, audit, PTBA et budget, recherche, tableaux de bord, incidents et temps, administration, formation et IA) développés et recettés en local |
 | 7 | Recette intégrée, documentation, formation, mise en service | — | Recette intégrée, mise à jour et restauration testées en local ; guides d'exploitation, de formation et de mise en service rédigés ; **bascule à planifier** (prérequis à fournir) |
 | P1 | PTBA — structure hiérarchique, codification, assistant, reprise | Cahier de spécifications PTBA, §§ 4 à 6, RG-01 à RG-07, RG-17 | Développé et recetté en local (22/22), **à déployer** |
+| P2 | PTBA — rôles, livrables, préalables, budget par nature | Cahier de spécifications PTBA, §§ 6.7 à 6.10, 8.2, RG-16, REC-06, REC-10 | Développé et recetté en local, **à déployer** |
 
 ## État par exigence
 
@@ -479,6 +480,48 @@ Le budget d'une activité ne reprenait pas celui des projets.
 - **Point d'attention pour le proxy HTTPS** : le journal retient l'adresse IP transmise dans
   `X-Forwarded-For`. Le proxy doit remplacer cet en-tête, sans le compléter (§ 5 du guide).
 
+## Ce qui a été livré au lot P2 — PTBA : détails d'exécution
+
+Référence : *Cahier de spécifications PTBA*, §§ 6.7 (livrables), 6.9 (rôles), 6.10 (préalables), 8.2
+(budget), RG-16, REC-06, REC-10.
+
+- **Rôles par activité** (`PtbaActivityRole`) : responsable principal (obligatoire), secondaire,
+  superviseur, validateur nominatif, participants. Chaque rôle a une date d'effet ; un remplacement
+  clôt le rôle précédent avec son motif, l'historique est affiché sur la fiche. Le rôle est distinct
+  du profil : le responsable principal ou secondaire gère livrables et préalables même sans le droit
+  « Gérer le PTBA ». Les anciens participants deviennent des rôles « Participant ».
+- **Livrables** (`PtbaDeliverable`) : intitulé, description, type (liste administrable), obligatoire ou
+  facultatif, dates prévisionnelle et réelle, responsable de production, validateur, statut (à
+  produire, soumis, à corriger, validé), commentaire. La preuve est un fichier et/ou un lien, déposé à
+  la soumission ; elle se télécharge depuis la fiche par tout compte interne, chaque téléchargement est
+  tracé, les externes sont refusés. Le validateur désigné (à défaut celui de l'activité, à défaut un
+  profil autorisé à valider le PTBA) valide ou demande une correction motivée ; il ne peut être ni la
+  personne qui soumet ni le producteur. Chaque étape est historisée et notifiée.
+- **Préalables** (`PtbaPrerequisite`) : description, catégorie (liste administrable : décision, budget,
+  ressource humaine, disponibilité technique, contractualisation, partenaire externe, autre),
+  bloquant ou non, responsable, date attendue, statut (à lever, en cours, levé, sans objet),
+  commentaire et pièce justificative. Un préalable bloquant non levé dont la date est passée, ou dont
+  l'activité démarre sous 15 jours, signale un risque sur la fiche, dans le tableau et à la revue de
+  l'assistant.
+- **Budget** (`PtbaBudgetLine`) : une ligne par nature (liste administrable, initialisée avec RH,
+  Prestations, Investissements, Fonctionnement), ventilation trimestrielle facultative qui doit
+  totaliser le prévu, source et date de mise à jour ; source et date aussi pour l'engagé et le payé
+  hors projets. Solde = prévu − consommé ; taux = consommé ÷ prévu, « Non calculable » si le prévu est
+  nul ; le disponible après engagements reste affiché.
+- **Comptes désactivés** (RG-16, REC-10) : rien n'est supprimé. Leurs rôles, livrables non validés et
+  préalables non levés sont signalés (bandeau du tableau, revue de l'assistant) et se réaffectent en une
+  fois depuis *PTBA › Réaffectation*, à une date d'effet, l'historique restant intact.
+- **Duplication d'exercice** : reprend rôles en cours, lignes budgétaires, livrables et préalables
+  (statuts, preuves et dates réelles remis à zéro).
+- **Reprise** : migration SQL `ptba_p2_reprise` (budget des quatre anciennes colonnes en lignes par
+  nature, responsable et participants en rôles) ; le seed convertit les lignes « Livrables : » et
+  « Préalables : » recopiées dans la description des activités du PTBA 2026 en fiches (livrables
+  obligatoires à échéance de fin d'activité, préalables à catégoriser). Idempotent.
+
+Après déploiement : catégoriser les préalables repris et marquer les bloquants ; désigner producteurs
+et validateurs des livrables ; vérifier les natures, types et catégories dans Administration ›
+Référentiels.
+
 ## Ce qui a été livré au lot P1 — PTBA : structure hiérarchique
 
 Référence : *Cahier de spécifications PTBA Synap-Suivi* et cadrage validé (arbitrages A1 à A10).
@@ -517,8 +560,8 @@ l'exercice 2026. Les codes produits sont ceux du document ; deux numéros erron�
 corrigés et gardés comme ancien code (3.3.2.1 → 3.3.3.1, 4.3.2.& → 4.3.2.1). Une activité déjà saisie
 avec le même intitulé est rattachée à sa place officielle, avec son exécution, au lieu d'être
 dupliquée. Les trimestres donnent la période ; la direction pilote est retrouvée quand le responsable
-du document correspond au code ou au nom d'une direction ; livrables, responsables et préalables sont
-recopiés dans la description en attendant les champs du lot P2. Les axes vides repris de l'ancien
+du document correspond au code ou au nom d'une direction ; les unités responsables sont notées dans la
+description ; livrables et préalables deviennent des fiches (lot P2). Les axes vides repris de l'ancien
 plan sont retirés.
 
 Après déploiement : reclasser les activités restées « À classer » (ou les supprimer si elles font
