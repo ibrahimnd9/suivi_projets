@@ -15,6 +15,7 @@ Ce tableau est le relevé des anomalies, des causes racines et des preuves de te
 | 5 | Équipes et comités, ordonnancement hiérarchique | SF-04, SF-05 | Développé, recetté en local, **à déployer** |
 | 6 | Livrables, tableaux de bord, PTBA, recherche, audit, administration | SF-07 à SF-14 | 6a à 6g (livrables, audit, PTBA et budget, recherche, tableaux de bord, incidents et temps, administration, formation et IA) développés et recettés en local |
 | 7 | Recette intégrée, documentation, formation, mise en service | — | Recette intégrée, mise à jour et restauration testées en local ; guides d'exploitation, de formation et de mise en service rédigés ; **bascule à planifier** (prérequis à fournir) |
+| P1 | PTBA — structure hiérarchique, codification, assistant, reprise | Cahier de spécifications PTBA, §§ 4 à 6, RG-01 à RG-07, RG-17 | Développé et recetté en local (22/22), **à déployer** |
 
 ## État par exigence
 
@@ -477,6 +478,52 @@ Le budget d'une activité ne reprenait pas celui des projets.
     bascule et de retour arrière, procès-verbal de recette par famille d'exigences.
 - **Point d'attention pour le proxy HTTPS** : le journal retient l'adresse IP transmise dans
   `X-Forwarded-For`. Le proxy doit remplacer cet en-tête, sans le compléter (§ 5 du guide).
+
+## Ce qui a été livré au lot P1 — PTBA : structure hiérarchique
+
+Référence : *Cahier de spécifications PTBA Synap-Suivi* et cadrage validé (arbitrages A1 à A10).
+
+- **Structure propre à chaque exercice** : axe → objectif → résultat attendu → IOV → activité (tables
+  `PtbaAxis`, `PtbaObjective`, `PtbaResult`, `PtbaIndicator`, `PtbaActivityIndicator`). L'exercice a
+  désormais des dates de début et de fin.
+- **Codification automatique** (RG-03) : 1 / 1.2 / 1.2.3 / 1.2.3-IOV1 / 1.2.3.4, recalculée à chaque
+  ajout, suppression ou réordonnancement tant que l'exercice est en préparation ou en validation ; figée
+  dès la soumission au CA (un nouvel élément prend alors le rang suivant).
+- **Règles de saisie de l'activité** (RG-05, RG-07, RG-17) : résultat attendu, direction pilote,
+  responsable principal et période obligatoires ; période incluse dans l'exercice ; trimestres déduits
+  des dates ; IOV contributifs choisis parmi ceux du résultat.
+- **Écrans** : onglets *Arborescence*, *Activités (tableau)* et *Assistant de construction* (9 étapes,
+  progression calculée à partir des données, revue des points bloquants et d'attention). Le tableau
+  filtre par axe, objectif et résultat. L'export CSV ajoute axe, objectif, résultat, IOV, dates,
+  trimestres et ancien code.
+- **Duplication d'exercice** : structure, IOV et activités copiés (dates décalées, budget prévu repris) ;
+  ni réalisations, ni dépenses, ni statuts, ni liens projets, ni référence ni cible des IOV.
+- **Plan stratégique** : conserve vision, mission et orientations, liste les exercices rattachés ;
+  l'ancienne chaîne axes → objectifs → résultats devient une archive en lecture seule.
+- **Reprise automatique** (`prisma/seed.ts`, exécutée par le conteneur `migrate`) : les axes, objectifs
+  et résultats utilisés sont copiés dans chaque exercice avec leur ancien code ; les activités sans
+  résultat sont regroupées sous un axe « À classer » ; chaque changement de code est tracé dans
+  l'historique. La reprise est idempotente.
+
+Recette locale (Playwright, 22 contrôles) : création d'exercice et doublon refusé (REC-01), chaîne
+créée dans l'ordre avec codes générés (REC-02), activité sans résultat refusée (REC-03), période hors
+exercice refusée, trimestres déduits, réordonnancement et renumérotation, duplication et seconde
+duplication refusée, reprise affichée, revue de l'étape 9.
+
+**Structure officielle du PTBA 2026** (document « PTBA 2026 SYNAPSYS – v27022026 – VF ») : extraite
+du PDF dans `prisma/data/ptba-2026.json` (4 axes, 13 objectifs, 30 résultats, 30 IOV, 116 activités
+avec livrables, trimestres, responsables et préalables) et chargée une seule fois au déploiement dans
+l'exercice 2026. Les codes produits sont ceux du document ; deux numéros erronés du document sont
+corrigés et gardés comme ancien code (3.3.2.1 → 3.3.3.1, 4.3.2.& → 4.3.2.1). Une activité déjà saisie
+avec le même intitulé est rattachée à sa place officielle, avec son exécution, au lieu d'être
+dupliquée. Les trimestres donnent la période ; la direction pilote est retrouvée quand le responsable
+du document correspond au code ou au nom d'une direction ; livrables, responsables et préalables sont
+recopiés dans la description en attendant les champs du lot P2. Les axes vides repris de l'ancien
+plan sont retirés.
+
+Après déploiement : reclasser les activités restées « À classer » (ou les supprimer si elles font
+doublon), désigner le responsable principal et la direction pilote de chaque activité (signalés par
+la revue de l'assistant), puis renseigner les valeurs de référence et cibles chiffrées des IOV.
 
 ## Ce qui a été livré au lot 6g — administration, formation et IA
 

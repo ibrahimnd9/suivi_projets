@@ -205,9 +205,11 @@ export const GUIDES: Guide[] = [
         id: "ptba",
         title: "PTBA et stratégie",
         steps: [
-          "Le PTBA suit son circuit : préparation, validation DGA, validation DG, soumission au CA, exécution, clôture.",
-          "Chaque activité consolide ses dépenses directes et la part des projets qui lui sont rattachés.",
-          "Le plan stratégique relie axes, objectifs et résultats attendus aux activités et aux projets.",
+          "Chaque exercice PTBA a sa structure : axe → objectif → résultat attendu → IOV → activité. Les codes (1, 1.2, 1.2.3, 1.2.3-IOV1, 1.2.3.4) sont attribués automatiquement selon la position.",
+          "L’onglet « Assistant de construction » guide la saisie en 9 étapes ; « Arborescence » permet d’ajouter, réordonner, désactiver ou supprimer un élément.",
+          "Une activité est obligatoirement rattachée à un résultat attendu, avec une direction pilote, un responsable principal et une période incluse dans l’exercice ; les trimestres en sont déduits.",
+          "Une fois l’exercice soumis au CA, les codes sont figés. « Dupliquer la structure » prépare l’exercice suivant à partir de l’exercice en cours.",
+          "Le PTBA suit son circuit : préparation, validation DGA, validation DG, soumission au CA, exécution, clôture. Chaque activité consolide ses dépenses directes et la part des projets qui lui sont rattachés.",
         ],
       },
       {
@@ -321,6 +323,18 @@ export function contextHelpHref(pathname: string, external: boolean) {
 
 /** Nouveautés, de la plus récente à la plus ancienne. */
 export const RELEASE_NOTES: { date: string; title: string; audience: GuideAudience | "tous"; items: string[] }[] = [
+  {
+    date: "2026-12-30",
+    title: "PTBA : structure hiérarchique et assistant de construction",
+    audience: "interne",
+    items: [
+      "Chaque exercice PTBA porte sa propre structure : axes, objectifs, résultats attendus, indicateurs (IOV) et activités, codifiés automatiquement.",
+      "Nouvel assistant de construction en 9 étapes et vue arborescente de l’exercice.",
+      "Une activité doit désormais être rattachée à un résultat attendu ; ses trimestres sont déduits de ses dates.",
+      "Les activités existantes ont été reprises : celles qui n’avaient pas de résultat attendu sont regroupées sous « À classer », à reclasser.",
+      "Duplication d’un exercice pour préparer le suivant.",
+    ],
+  },
   {
     date: "2026-12-16",
     title: "Gouvernance, aide en ligne",

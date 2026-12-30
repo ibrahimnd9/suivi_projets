@@ -4,24 +4,21 @@ import { db } from "@/lib/db";
 import { requireUser, displayName } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { visibleProjectsWhere } from "@/lib/projects";
-import { activityBudget, activityInclude, computeActivityProgress, defaultPtbaYear, isActivityLate, ptbaTotals } from "@/lib/ptba";
-import {
-  PTBA_ACTIVITY_STATUS_LABELS,
-  PTBA_ACTIVITY_STATUS_TONES,
-  PTBA_YEAR_STATUS_LABELS,
-  PTBA_YEAR_STATUS_TONES,
-  QUARTERS,
-} from "@/lib/strategy-labels";
+import { activityBudget, activityInclude, activityOrder, computeActivityProgress, defaultPtbaYear, isActivityLate, ptbaTotals } from "@/lib/ptba";
+import { PTBA_ACTIVITY_STATUS_LABELS, PTBA_ACTIVITY_STATUS_TONES, QUARTERS } from "@/lib/strategy-labels";
+import { loadStructure, selectableResults } from "@/lib/ptba-structure";
 import { Badge, EmptyState, PageHeader, ProgressBar, RefBadge, formatAmount, formatDate } from "@/components/ui";
 import { ActionForm } from "@/components/action-form";
 import { ActivityForm } from "./activity-form";
-import { savePtbaYear, saveActivity } from "./actions";
-import { PtbaYearStatus } from "@/generated/prisma/enums";
+import { saveActivity } from "./actions";
+import { duplicatePtbaYear } from "./structure-actions";
+import { PtbaNav, YearForm } from "./structure-forms";
 import type { Prisma } from "@/generated/prisma/client";
 
 export const metadata: Metadata = { title: "PTBA" };
 
 const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
+const isoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
   const user = await requireUser();
@@ -32,6 +29,8 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
   const selected = years.find((y) => y.id === str(sp.exercice)) ?? (await defaultPtbaYear());
 
   const axisFilter = str(sp.axe);
+  const objectiveFilter = str(sp.objectif);
+  const resultFilter = str(sp.resultat);
   const directionFilter = str(sp.direction);
   const ownerFilter = str(sp.responsable);
   const statusFilter = str(sp.statut);
@@ -48,7 +47,9 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
         { description: { contains: q, mode: "insensitive" } },
       ],
     }),
-    ...(axisFilter && { result: { objective: { axisId: axisFilter } } }),
+    ...(axisFilter && { ptbaResult: { objective: { axisId: axisFilter } } }),
+    ...(objectiveFilter && { ptbaResult: { objectiveId: objectiveFilter } }),
+    ...(resultFilter && { ptbaResultId: resultFilter }),
     ...(directionFilter && { directionId: directionFilter }),
     ...(ownerFilter && { ownerId: ownerFilter }),
     ...(statusFilter in PTBA_ACTIVITY_STATUS_LABELS && { status: statusFilter as keyof typeof PTBA_ACTIVITY_STATUS_LABELS }),
@@ -56,15 +57,11 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
     ...(projectFilter && { projectLinks: { some: { projectId: projectFilter } } }),
   };
 
-  const [activities, axes, results, directions, people, priorities, projects, plans] = await Promise.all([
+  const [activities, structure, directions, people, priorities, projects, plans] = await Promise.all([
     selected
-      ? db.ptbaActivity.findMany({ where, include: activityInclude, orderBy: [{ sortOrder: "asc" }, { code: "asc" }] })
+      ? db.ptbaActivity.findMany({ where, include: activityInclude, orderBy: activityOrder })
       : Promise.resolve([]),
-    db.strategicAxis.findMany({ orderBy: [{ sortOrder: "asc" }], include: { plan: true } }),
-    db.expectedResult.findMany({
-      orderBy: [{ code: "asc" }],
-      include: { objective: { include: { axis: true } } },
-    }),
+    selected ? loadStructure(selected.id) : Promise.resolve([]),
     db.direction.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     db.user.findMany({ where: { active: true, profile: { not: "EXTERNE" } }, orderBy: [{ lastName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
     db.refItem.findMany({ where: { kind: "PRIORITY", active: true }, orderBy: { sortOrder: "asc" } }),
@@ -75,10 +72,10 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
   const now = new Date();
   const totals = ptbaTotals(activities, now);
   const peopleOptions = people.map((p) => ({ id: p.id, label: `${p.lastName.toUpperCase()} ${p.firstName}` }));
-  const resultOptions = results.map((r) => ({
-    id: r.id,
-    label: `${r.code} — ${r.description.slice(0, 60)} (${r.objective.axis.code})`,
-  }));
+  const resultOptions = selectableResults(structure).filter((r) => !structure.some((a) => a.unclassified && a.objectives.some((o) => o.results.some((x) => x.id === r.id))));
+  const objectives = structure.flatMap((a) => a.objectives);
+  const resultsList = objectives.flatMap((o) => o.results);
+  const toClassify = structure.filter((a) => a.unclassified).flatMap((a) => a.objectives.flatMap((o) => o.results.flatMap((r) => r.activities))).length;
   const directionOptions = directions.map((d) => ({ id: d.id, label: d.name }));
   const priorityOptions = priorities.map((p) => ({ id: p.id, label: p.label }));
 
@@ -86,68 +83,50 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
     <>
       <PageHeader
         title="PTBA"
-        description="Plan de travail et budget annuel : activités rattachées aux résultats attendus et aux projets."
-        actions={<Link href="/strategie" className="btn btn-secondary">Référentiel stratégique</Link>}
+        description="Plan de travail et budget annuel : activités rattachées aux résultats attendus de l’exercice et aux projets."
+        actions={<Link href="/strategie" className="btn btn-secondary">Plan stratégique</Link>}
       />
 
-      {years.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-          {years.map((year) => (
-            <Link
-              key={year.id}
-              href={`/ptba?exercice=${year.id}`}
-              className={`rounded-lg px-3 py-1.5 ${
-                year.id === selected?.id ? "bg-brand-100 font-semibold text-brand-800" : "text-zinc-600 hover:bg-zinc-100"
-              }`}
-            >
-              {year.year} <span className="text-xs text-zinc-400">({year._count.activities})</span>
-            </Link>
-          ))}
-          {selected && <Badge tone={PTBA_YEAR_STATUS_TONES[selected.status]}>{PTBA_YEAR_STATUS_LABELS[selected.status]}</Badge>}
-        </div>
-      )}
+      <PtbaNav years={years} selected={selected} view="tableau" />
 
       {editable && (
-        <details className="card mb-6 p-5" open={years.length === 0}>
-          <summary className="cursor-pointer list-none font-semibold text-brand-800">
-            {years.length === 0 ? "Créer le premier exercice PTBA" : "+ Nouvel exercice PTBA"}
-          </summary>
-          <div className="mt-4">
-            <ActionForm action={savePtbaYear.bind(null, null)} submitLabel="Créer l’exercice" resetOnSuccess>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="label">Année *</label>
-                  <input name="year" type="number" min="2000" max="2100" defaultValue={now.getFullYear()} className="input" />
-                </div>
-                <div>
-                  <label className="label">Intitulé *</label>
-                  <input name="label" required defaultValue={`PTBA ${now.getFullYear()}`} className="input" />
-                </div>
-                <div>
-                  <label className="label">Plan stratégique</label>
-                  <select name="planId" defaultValue={plans[0]?.id ?? ""} className="input">
-                    <option value="">—</option>
-                    {plans.map((p) => (
-                      <option key={p.id} value={p.id}>{p.code}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="label">Statut</label>
-                  <select name="status" defaultValue={PtbaYearStatus.PREPARATION} className="input">
-                    {Object.entries(PTBA_YEAR_STATUS_LABELS).map(([key, label]) => (
-                      <option key={key} value={key}>{label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="label">Commentaire</label>
-                  <input name="comment" className="input" />
+        <div className="mb-6 grid gap-4 lg:grid-cols-2">
+          <details className="card p-5" open={years.length === 0}>
+            <summary className="cursor-pointer list-none font-semibold text-brand-800">
+              {years.length === 0 ? "Créer le premier exercice PTBA" : "+ Nouvel exercice PTBA"}
+            </summary>
+            <div className="mt-4">
+              <YearForm plans={plans} submitLabel="Créer l’exercice" />
+            </div>
+          </details>
+          {selected && (
+            <details className="card p-5">
+              <summary className="cursor-pointer list-none font-semibold text-brand-800">Exercice {selected.year} : paramètres et duplication</summary>
+              <div className="mt-4 space-y-6">
+                <YearForm year={selected} plans={plans} submitLabel="Enregistrer l’exercice" />
+                <div className="border-t border-zinc-100 pt-4">
+                  <h3 className="mb-1 text-sm font-semibold text-brand-800">Préparer l’exercice suivant à partir de celui-ci</h3>
+                  <p className="mb-3 text-xs text-zinc-500">
+                    Copie les axes, objectifs, résultats, IOV et activités (dates décalées, budget prévu repris). Ne sont pas
+                    copiés : réalisations, dépenses, statuts d’exécution, liens projets, valeurs de référence et cibles des IOV.
+                  </p>
+                  <ActionForm action={duplicatePtbaYear.bind(null, selected.id)} submitLabel="Dupliquer la structure">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="label">Année *</label>
+                        <input name="year" type="number" min="2000" max="2100" defaultValue={selected.year + 1} className="input" />
+                      </div>
+                      <div>
+                        <label className="label">Intitulé *</label>
+                        <input name="label" defaultValue={`PTBA ${selected.year + 1}`} className="input" />
+                      </div>
+                    </div>
+                  </ActionForm>
                 </div>
               </div>
-            </ActionForm>
-          </div>
-        </details>
+            </details>
+          )}
+        </div>
       )}
 
       {!selected ? (
@@ -206,8 +185,20 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
             <input name="q" defaultValue={q} placeholder="Rechercher (code, intitulé…)" className="input lg:col-span-2" />
             <select name="axe" defaultValue={axisFilter} className="input" aria-label="Axe">
               <option value="">Tous les axes</option>
-              {axes.map((a) => (
+              {structure.map((a) => (
                 <option key={a.id} value={a.id}>{a.code} — {a.name}</option>
+              ))}
+            </select>
+            <select name="objectif" defaultValue={objectiveFilter} className="input" aria-label="Objectif">
+              <option value="">Tous les objectifs</option>
+              {objectives.map((o) => (
+                <option key={o.id} value={o.id}>{o.code} — {o.name.slice(0, 70)}</option>
+              ))}
+            </select>
+            <select name="resultat" defaultValue={resultFilter} className="input" aria-label="Résultat attendu">
+              <option value="">Tous les résultats</option>
+              {resultsList.map((r) => (
+                <option key={r.id} value={r.id}>{r.code} — {r.statement.slice(0, 70)}</option>
               ))}
             </select>
             <select name="direction" defaultValue={directionFilter} className="input" aria-label="Direction">
@@ -243,6 +234,12 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
             <button className="btn btn-secondary">Filtrer</button>
           </form>
 
+          {toClassify > 0 && (
+            <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {toClassify} activité(s) reprise(s) sont à reclasser sous un résultat attendu (axe « À classer »).
+            </p>
+          )}
+
           {editable && selected.status !== "CLOS" && (
             <details className="card mb-6 p-5">
               <summary className="cursor-pointer list-none font-semibold text-brand-800">+ Ajouter une activité PTBA</summary>
@@ -250,6 +247,8 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
                 <ActivityForm
                   action={saveActivity.bind(null, null)}
                   yearId={selected.id}
+                  year={selected.year}
+                  bounds={{ start: isoDate(selected.startDate) ?? `${selected.year}-01-01`, end: isoDate(selected.endDate) ?? `${selected.year}-12-31` }}
                   results={resultOptions}
                   people={peopleOptions}
                   directions={directionOptions}
@@ -294,13 +293,10 @@ export default async function PtbaPage({ searchParams }: PageProps<"/ptba">) {
                           <p className="font-mono text-xs text-zinc-400">{activity.code}</p>
                         </td>
                         <td className="text-xs">
-                          {activity.result ? (
-                            <>
-                              <span className="text-zinc-700">{activity.result.code}</span>
-                              <p className="text-zinc-400">{activity.result.objective.axis.code}</p>
-                            </>
+                          {activity.ptbaResult && !activity.ptbaResult.objective.axis.unclassified ? (
+                            <span className="text-zinc-700" title={activity.ptbaResult.statement}>Résultat {activity.ptbaResult.code}</span>
                           ) : (
-                            <span className="text-amber-600">Non rattachée</span>
+                            <span className="text-amber-600">À classer</span>
                           )}
                           {activity.projectLinks.length > 0 && (
                             <p className="text-zinc-400" title={activity.projectLinks.map((l) => `${l.project.code} (${Number(l.contribution)} %)`).join(", ")}>

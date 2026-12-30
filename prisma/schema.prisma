@@ -128,6 +128,7 @@ model User {
   objectivesOwned  StrategicObjective[]
   resultsOwned     ExpectedResult[]
   ptbaActivitiesOwned PtbaActivity[]    @relation("PtbaActivityOwner")
+  ptbaIndicatorsOwned PtbaIndicator[]   @relation("PtbaIndicatorOwner")
   ptbaParticipations  PtbaParticipant[]
   deliverablesOwned Deliverable[]
   documentsUploaded Document[]
@@ -266,6 +267,7 @@ model RefItem {
   milestonesByCriticality Milestone[] @relation("MilestoneCriticality")
   axesLinked               StrategicAxis[] @relation("AxisRefItem")
   ptbaActivitiesByPriority PtbaActivity[]  @relation("PtbaActivityPriority")
+  ptbaObjectivesByPriority PtbaObjective[] @relation("PtbaObjectivePriority")
   projectsByType     Project[] @relation("ProjectType")
   projectsByCategory Project[] @relation("ProjectCategory")
   projectsByPriority Project[] @relation("ProjectPriority")
@@ -1400,6 +1402,9 @@ model PtbaYear {
   sourceYearId   String?        @unique
   sourceYear     PtbaYear?      @relation("PtbaYearCopy", fields: [sourceYearId], references: [id], onDelete: SetNull)
   copy           PtbaYear?      @relation("PtbaYearCopy")
+  /// Bornes de l'exercice : les dates des activités doivent s'y inscrire
+  startDate      DateTime?      @db.Date
+  endDate        DateTime?      @db.Date
   validatedDgaAt DateTime?
   validatedDgAt  DateTime?
   submittedCaAt  DateTime?
@@ -1408,8 +1413,127 @@ model PtbaYear {
   updatedAt      DateTime       @updatedAt
 
   activities PtbaActivity[]
+  axes       PtbaAxis[]
 
   @@index([status])
+}
+
+// ─── PTBA : structure hiérarchique propre à chaque exercice (refonte P1) ────
+// Exercice → Axe → Objectif → Résultat attendu → IOV, et Activité → Résultat.
+// Le code affiché est dérivé du rang de l'élément parmi ses frères (1, 1.3, 1.3.1,
+// 1.3.1-IOV1, 1.3.1.1) ; l'identifiant technique ne change jamais.
+
+/// Axe stratégique d'un exercice (niveau 1)
+model PtbaAxis {
+  id           String   @id @default(cuid())
+  yearId       String
+  year         PtbaYear @relation(fields: [yearId], references: [id], onDelete: Cascade)
+  rank         Int
+  code         String
+  /// Code de l'ancien référentiel, conservé par la reprise
+  legacyCode   String?
+  name         String
+  description  String?
+  /// Référence documentaire éventuelle
+  reference    String?
+  active       Boolean  @default(true)
+  /// Axe créé par la reprise pour les activités qui n'étaient rattachées à aucun résultat
+  unclassified Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  objectives PtbaObjective[]
+
+  @@unique([yearId, code])
+  @@index([yearId, rank])
+}
+
+/// Objectif rattaché à un axe (niveau 2)
+model PtbaObjective {
+  id          String   @id @default(cuid())
+  axisId      String
+  axis        PtbaAxis @relation(fields: [axisId], references: [id], onDelete: Cascade)
+  rank        Int
+  code        String
+  legacyCode  String?
+  name        String
+  description String?
+  /// Priorité stratégique facultative
+  priorityId  String?
+  priority    RefItem? @relation("PtbaObjectivePriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  results PtbaResult[]
+
+  @@unique([axisId, code])
+  @@index([axisId, rank])
+}
+
+/// Résultat attendu d'un objectif (niveau 3) : situation ou réalisation vérifiable
+model PtbaResult {
+  id          String        @id @default(cuid())
+  objectiveId String
+  objective   PtbaObjective @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
+  rank        Int
+  code        String
+  legacyCode  String?
+  /// Formulation du résultat
+  statement   String
+  /// Description ou conditions de réalisation
+  description String?
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  indicators PtbaIndicator[]
+  activities PtbaActivity[]
+
+  @@unique([objectiveId, code])
+  @@index([objectiveId, rank])
+}
+
+/// Indicateur objectivement vérifiable d'un résultat (niveau 4)
+model PtbaIndicator {
+  id         String       @id @default(cuid())
+  resultId   String
+  result     PtbaResult   @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  rank       Int
+  code       String
+  name       String
+  /// Ce qui est mesuré et la manière de le mesurer
+  definition String?
+  unit       String?
+  /// Situation initiale ; vide si inconnue (aucune valeur n'est inventée)
+  baseline   Decimal?     @db.Decimal(16, 2)
+  /// Valeur à atteindre pour l'exercice ; vide si inconnue
+  target     Decimal?     @db.Decimal(16, 2)
+  frequency  KpiFrequency @default(ANNUELLE)
+  /// Sens recherché : hausse ou baisse de la valeur
+  direction  KpiDirection @default(HAUSSE)
+  source     String?
+  ownerId    String?
+  owner      User?        @relation("PtbaIndicatorOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  active     Boolean      @default(true)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  activities PtbaActivityIndicator[]
+
+  @@unique([resultId, code])
+  @@index([resultId, rank])
+}
+
+/// IOV auxquels une activité contribue (parmi ceux de son résultat)
+model PtbaActivityIndicator {
+  activityId  String
+  activity    PtbaActivity  @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  indicatorId String
+  indicator   PtbaIndicator @relation(fields: [indicatorId], references: [id], onDelete: Cascade)
+
+  @@id([activityId, indicatorId])
+  @@index([indicatorId])
 }
 
 enum PtbaActivityStatus {
@@ -1429,8 +1553,16 @@ model PtbaActivity {
   code        String
   name        String
   description String?
+  /// Ancien rattachement au référentiel pluriannuel : lu uniquement par la reprise P1
   resultId    String?
   result      ExpectedResult? @relation(fields: [resultId], references: [id], onDelete: SetNull)
+  /// Résultat attendu de l'exercice (obligatoire dans les formulaires depuis la refonte P1)
+  ptbaResultId String?
+  ptbaResult   PtbaResult? @relation(fields: [ptbaResultId], references: [id], onDelete: Restrict)
+  /// Rang parmi les activités du résultat : donne la fin du code (1.3.1.4)
+  rank         Int        @default(0)
+  /// Code saisi avant la refonte, conservé par la reprise
+  legacyCode   String?
 
   // Exécution
   ownerId     String?
@@ -1470,8 +1602,10 @@ model PtbaActivity {
 
   participants PtbaParticipant[]
   projectLinks PtbaProjectLink[]
+  indicators   PtbaActivityIndicator[]
 
   @@unique([yearId, code])
+  @@index([ptbaResultId, rank])
   @@index([yearId, sortOrder])
   @@index([resultId])
   @@index([ownerId])

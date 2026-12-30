@@ -14,7 +14,8 @@ export const activityInclude = {
   owner: true,
   direction: true,
   priority: true,
-  result: { include: { objective: { include: { axis: true } } } },
+  ptbaResult: { include: { objective: { include: { axis: true } } } },
+  indicators: { include: { indicator: true }, orderBy: { indicator: { code: "asc" } } },
   participants: { include: { user: true } },
   projectLinks: {
     include: {
@@ -218,3 +219,12 @@ export async function defaultPtbaYear() {
     (await db.ptbaYear.findFirst({ orderBy: { year: "desc" } }))
   );
 }
+
+/** Ordre hiérarchique des activités (axe, objectif, résultat, rang) : 1.2 avant 1.10. */
+export const activityOrder = [
+  { ptbaResult: { objective: { axis: { rank: "asc" } } } },
+  { ptbaResult: { objective: { rank: "asc" } } },
+  { ptbaResult: { rank: "asc" } },
+  { rank: "asc" },
+  { code: "asc" },
+] satisfies Prisma.PtbaActivityOrderByWithRelationInput[];
